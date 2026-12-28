@@ -1,0 +1,21 @@
+{
+  "name": "marah-kfula",
+  "version": "1.0.0",
+  "description": "מראה כפולה — מהדורת חדשות יומית מאוזנת לגישור בין המחנות בישראל",
+  "main": "server.js",
+  "scripts": {
+    "build": "esbuild src/client.js --bundle --format=esm --outfile=public/bundle.js --minify",
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "fast-xml-parser": "^4.5.0",
+    "firebase-admin": "^13.0.2"
+  },
+  "devDependencies": {
+    "@firebase/eslint-plugin-security-rules": "0.0.2",
+    "esbuild": "^0.24.2",
+    "eslint": "^9.0.0",
+    "firebase": "^11.1.0"
+  }
+}

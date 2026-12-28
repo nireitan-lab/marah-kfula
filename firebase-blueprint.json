@@ -1,0 +1,283 @@
+{
+  "entities": {
+    "Story": {
+      "title": "Dual Mirror Daily Story",
+      "description": "A published Dual Mirror news analysis comparing agreed facts with Right and Center-Left media coverage",
+      "type": "object",
+      "properties": {
+        "status": {
+          "type": "string",
+          "description": "Publication status",
+          "pattern": "^(published|archived)$",
+          "maxLength": 20
+        },
+        "order": {
+          "type": "number",
+          "description": "Display order within the daily edition (1..3)"
+        },
+        "editionDay": {
+          "type": "string",
+          "description": "ISO calendar date YYYY-MM-DD in Asia/Jerusalem for the 30-day rolling archive",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "maxLength": 10
+        },
+        "editionHebrewDay": {
+          "type": "string",
+          "description": "Formatted Hebrew calendar dateline for the edition header",
+          "maxLength": 80
+        },
+        "editionDate": {
+          "type": "string",
+          "description": "Hebrew display date of the story",
+          "maxLength": 80
+        },
+        "category": {
+          "type": "string",
+          "description": "Topic category label",
+          "maxLength": 80
+        },
+        "title": {
+          "type": "string",
+          "description": "Neutral main headline of the event",
+          "maxLength": 240
+        },
+        "gapScore": {
+          "type": "number",
+          "description": "Reality gap percentage from 0 to 100"
+        },
+        "gapLabel": {
+          "type": "string",
+          "description": "Human-readable severity label for the reality gap",
+          "maxLength": 60
+        },
+        "gapFactors": {
+          "type": "array",
+          "description": "Three-factor breakdown explaining the reality gap percentage"
+        },
+        "agreedFacts": {
+          "type": "array",
+          "description": "List of dry facts agreed across outlets from both camps"
+        },
+        "disputedFacts": {
+          "type": "string",
+          "description": "Factual points genuinely under dispute vs official clarifications",
+          "maxLength": 1200
+        },
+        "rightFeed": {
+          "type": "object",
+          "description": "Framing summary, blindspot, underlying concern, and verbatim outlet quotes for Avi (Right feed)"
+        },
+        "leftFeed": {
+          "type": "object",
+          "description": "Framing summary, blindspot, underlying concern, and verbatim outlet quotes for Roee (Center-Left feed)"
+        },
+        "harediFeed": {
+          "type": "object",
+          "description": "Optional additional perspective: Yehuda (Haredi press framing, blindspot, pain, and outlet quotes)"
+        },
+        "arabFeed": {
+          "type": "object",
+          "description": "Optional additional perspective: Rami (Arab-Israeli press framing, blindspot, pain, and outlet quotes)"
+        },
+        "commonGround": {
+          "type": "string",
+          "description": "Shared principles and constructive synthesis across perspectives",
+          "maxLength": 1200
+        },
+        "shabbatQuestion": {
+          "type": "string",
+          "description": "Highlighted constructive question for the Shabbat table",
+          "maxLength": 600
+        },
+        "createdAt": {
+          "type": "number",
+          "description": "Epoch timestamp in ms"
+        },
+        "updatedAt": {
+          "type": "number",
+          "description": "Epoch timestamp in ms"
+        }
+      },
+      "required": [
+        "status",
+        "editionDate",
+        "category",
+        "title",
+        "gapScore",
+        "agreedFacts",
+        "rightFeed",
+        "leftFeed",
+        "commonGround",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "EditorDraft": {
+      "title": "Editor Co-Pilot Draft",
+      "description": "An editor's private working draft generated from live RSS clusters before publication",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the draft author",
+          "maxLength": 128
+        },
+        "category": {
+          "type": "string",
+          "description": "Topic category",
+          "maxLength": 80
+        },
+        "editionDate": {
+          "type": "string",
+          "description": "Display date",
+          "maxLength": 80
+        },
+        "title": {
+          "type": "string",
+          "description": "Neutral headline",
+          "maxLength": 240
+        },
+        "gapScore": {
+          "type": "number",
+          "description": "Estimated reality gap percentage (0-100)"
+        },
+        "agreedFactsText": {
+          "type": "string",
+          "description": "Newline-separated dry agreed facts",
+          "maxLength": 3000
+        },
+        "disputedFacts": {
+          "type": "string",
+          "description": "Disputed factual claims",
+          "maxLength": 1200
+        },
+        "rightSummary": {
+          "type": "string",
+          "description": "Right feed framing summary",
+          "maxLength": 1500
+        },
+        "rightBlindspot": {
+          "type": "string",
+          "description": "What is downplayed in the Right feed",
+          "maxLength": 1000
+        },
+        "rightPain": {
+          "type": "string",
+          "description": "Underlying human concern in the Right camp",
+          "maxLength": 1000
+        },
+        "rightQuotesJson": {
+          "type": "string",
+          "description": "JSON serialized array of Right outlet quotes and links",
+          "maxLength": 6000
+        },
+        "leftSummary": {
+          "type": "string",
+          "description": "Center-Left feed framing summary",
+          "maxLength": 1500
+        },
+        "leftBlindspot": {
+          "type": "string",
+          "description": "What is downplayed in the Center-Left feed",
+          "maxLength": 1000
+        },
+        "leftPain": {
+          "type": "string",
+          "description": "Underlying human concern in the Center-Left camp",
+          "maxLength": 1000
+        },
+        "leftQuotesJson": {
+          "type": "string",
+          "description": "JSON serialized array of Center-Left outlet quotes and links",
+          "maxLength": 6000
+        },
+        "commonGround": {
+          "type": "string",
+          "description": "Shared baseline across both camps",
+          "maxLength": 1200
+        },
+        "shabbatQuestion": {
+          "type": "string",
+          "description": "Highlighted Shabbat table question",
+          "maxLength": 600
+        },
+        "createdAt": {
+          "type": "number",
+          "description": "Creation epoch timestamp in ms"
+        },
+        "updatedAt": {
+          "type": "number",
+          "description": "Update epoch timestamp in ms"
+        }
+      },
+      "required": [
+        "ownerId",
+        "editionDate",
+        "category",
+        "title",
+        "gapScore",
+        "agreedFactsText",
+        "disputedFacts",
+        "rightSummary",
+        "rightBlindspot",
+        "rightPain",
+        "rightQuotesJson",
+        "leftSummary",
+        "leftBlindspot",
+        "leftPain",
+        "leftQuotesJson",
+        "commonGround",
+        "shabbatQuestion",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LiveCluster": {
+      "title": "Live Cross-Camp News Cluster",
+      "description": "A real-time clustered news topic discovered across Right and Center-Left Israeli RSS feeds",
+      "type": "object",
+      "properties": {
+        "topicTitle": {
+          "type": "string",
+          "description": "Representative topic headline",
+          "maxLength": 260
+        },
+        "keywords": {
+          "type": "array",
+          "description": "Shared Hebrew entity/topic keywords"
+        },
+        "estimatedGap": {
+          "type": "number",
+          "description": "Heuristic framing divergence score"
+        },
+        "rightArticles": {
+          "type": "array",
+          "description": "Matched articles from Right/Religious/Haredi outlets"
+        },
+        "leftArticles": {
+          "type": "array",
+          "description": "Matched articles from Center-Left/Mainstream outlets"
+        },
+        "scannedAt": {
+          "type": "number",
+          "description": "Scan timestamp in ms"
+        }
+      },
+      "required": ["topicTitle", "estimatedGap", "rightArticles", "leftArticles", "scannedAt"]
+    }
+  },
+  "firestore": {
+    "/stories/{storyId}": {
+      "schema": "Story",
+      "description": "Published daily Dual Mirror stories (written by backend Admin SDK)"
+    },
+    "/editorDrafts/{draftId}": {
+      "schema": "EditorDraft",
+      "description": "Owner-scoped working drafts in Editor Co-Pilot mode"
+    },
+    "/liveClusters/{clusterId}": {
+      "schema": "LiveCluster",
+      "description": "Cross-camp news clusters discovered by the live RSS scanner"
+    }
+  }
+}

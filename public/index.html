@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>מראה כפולה — יומון עצמאי לתמונת המציאות המלאה בישראל</title>
+  <meta
+    name="description"
+    content="מהדורה יומית בסגנון עיתון קלאסי: תחילה העובדות המוסכמות, ואחריהן ההשוואה הכפולה בין הפיד של אבי מימין והפיד של רועי ממרכז-שמאל — עם ציטוטים מילוליים וקישורים לכל הערוצים."
+  />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Frank+Ruhl+Libre:wght@400;500;700;900&family=Heebo:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="newspaper-page">
+    <!-- Classic Newspaper Masthead -->
+    <header class="broadsheet-header">
+      <div class="top-utility-bar">
+        <span class="utility-motto">יומון עצמאי להבנת שני צידי המתרס בישראל</span>
+        <nav class="utility-nav" aria-label="ניווט מערכת">
+          <button id="toggle-view-btn" type="button" class="text-action-btn">
+            מדור עריכה (טייס משנה)
+          </button>
+          <span class="rule-dot">·</span>
+          <span id="auth-status-box" class="auth-inline">
+            <button id="sign-in-btn" type="button" class="text-action-btn">
+              התחברות עם Google
+            </button>
+          </span>
+        </nav>
+      </div>
+
+      <div class="masthead-centerpiece">
+        <div class="masthead-ears">
+          <div class="masthead-ear">
+            <strong>בלי צעקות ובלי בוז</strong>
+            <span>מהדורה אחת ביום · 5 דקות קריאה</span>
+          </div>
+          <a href="/" id="nav-home-link" class="masthead-title-link">
+            <h1 class="masthead-title">מַרְאָה כְּפוּלָה</h1>
+          </a>
+          <div class="masthead-ear">
+            <strong>שני צדדים · אמת עובדתית אחת</strong>
+            <span>כל הציטוטים מקושרים לכתבות המקור</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="dateline-double-rule">
+        <span id="edition-hebrew-date">גיליון יומי · י״ז בטבת ה׳תשפ״ז</span>
+        <span id="edition-date-label" class="dateline-center">מהדורת סוף היום · 27 בדצמבר 2026</span>
+        <span>מיזם חברתי עצמאי ללא מטרות רווח</span>
+      </div>
+
+      <div id="iframe-auth-banner" class="iframe-notice hidden" role="alert">
+        <span>להשלמת ההתחברות בחלון דפדפן מלא:</span>
+        <a id="open-external-auth-link" href="/" target="_blank" rel="noopener noreferrer">
+          פתיחת העיתון בחלון חיצוני ↗
+        </a>
+      </div>
+    </header>
+
+    <main class="broadsheet-main">
+      <div id="global-toast" class="ink-toast hidden" role="status" aria-live="polite"></div>
+
+      <!-- READER VIEW: PRINTED EDITION -->
+      <section id="reader-view" aria-label="שער הגיליון היומי">
+        <!-- 30-Day Edition Flipper & Print Calendar Widget -->
+        <div class="archive-navigator" id="archive-navigator" aria-label="דפדוף בגיליונות החודש האחרון">
+          <div class="archive-flipper-bar">
+            <button id="prev-edition-btn" type="button" class="archive-flip-btn" disabled>
+              → גיליון קודם
+            </button>
+
+            <div class="archive-center-controls">
+              <button
+                id="toggle-calendar-btn"
+                type="button"
+                class="archive-calendar-trigger"
+                aria-expanded="false"
+                aria-controls="archive-calendar-drawer"
+              >
+                <span class="calendar-grid-glyph" aria-hidden="true">▦</span>
+                <span id="archive-current-label">דפדוף ביומן הגיליונות (30 יום)</span>
+                <span id="calendar-chevron" aria-hidden="true">▾</span>
+              </button>
+              <button id="jump-latest-edition-btn" type="button" class="archive-latest-btn hidden">
+                חזרה לגיליון האחרון ↺
+              </button>
+            </div>
+
+            <button id="next-edition-btn" type="button" class="archive-flip-btn" disabled>
+              גיליון הבא ←
+            </button>
+          </div>
+
+          <div
+            id="archive-calendar-drawer"
+            class="archive-calendar-drawer hidden"
+            role="region"
+            aria-label="יומן גיליונות 30 הימים האחרונים"
+          >
+            <div class="calendar-drawer-header">
+              <div>
+                <strong>יומן הגיליונות — 30 הימים האחרונים</strong>
+                <span class="small-meta">בחרו תאריך מסומן כדי לקרוא את 3 הכתבות המהותיות של אותו יום</span>
+              </div>
+              <span id="calendar-range-label" class="small-meta"></span>
+            </div>
+
+            <div class="calendar-weekdays-row" aria-hidden="true">
+              <span>א׳</span>
+              <span>ב׳</span>
+              <span>ג׳</span>
+              <span>ד׳</span>
+              <span>ה׳</span>
+              <span>ו׳</span>
+              <span>ש׳</span>
+            </div>
+
+            <div id="archive-calendar-grid" class="archive-calendar-grid"></div>
+            <div id="archive-editions-quicklist" class="archive-editions-quicklist"></div>
+          </div>
+        </div>
+
+        <nav class="frontpage-index" id="edition-index-bar" aria-label="כותרות הגיליון">
+          <div class="index-kicker" id="edition-index-kicker">בשער הגיליון היום</div>
+          <div id="story-jump-links" class="index-columns"></div>
+        </nav>
+
+        <div id="stories-container" class="broadsheet-articles">
+          <div class="loading-notice" id="initial-loading">מסדר את גיליון הדפוס של היום...</div>
+        </div>
+      </section>
+
+      <!-- EDITOR CO-PILOT VIEW -->
+      <section id="editor-view" class="editor-desk hidden" aria-label="שולחן המערכת">
+        <div class="desk-banner">
+          <div>
+            <div class="rubric-kicker">שולחן המערכת · טייס משנה</div>
+            <h2 class="desk-heading">סריקת עיתונות חיה והכנת המהדורה היומית</h2>
+            <p class="desk-subcopy">
+              מנוע האיסוף סורק בזמן אמת 8 ערוצי חדשות מרכזיים מימין ומשמאל, מזהה נושאים המסוקרים במקביל בשני המחנות ומכין שלד כתבה לעריכה מהירה של 5 דקות.
+            </p>
+          </div>
+          <div class="desk-actions">
+            <button id="scan-live-rss-btn" type="button" class="print-btn print-btn-solid">
+              סרוק כעת כותרות חיות מהעיתונות
+            </button>
+            <button id="back-to-edition-btn" type="button" class="print-btn">
+              חזרה לגיליון הקוראים
+            </button>
+          </div>
+        </div>
+
+        <div class="desk-radar-box">
+          <div class="desk-box-header">
+            <h3>אשכולות חדשות חוצי-מחנות שזוהו כעת</h3>
+            <span id="scan-meta-label" class="small-meta">לחץ על כפתור הסריקה למעלה למשיכת מבזקים וכתבות מהשעות האחרונות</span>
+          </div>
+          <div id="feed-health-strip" class="feed-strip hidden"></div>
+          <div id="live-clusters-grid" class="clusters-columns"></div>
+        </div>
+
+        <div class="desk-composer-layout">
+          <aside class="desk-drafts-col">
+            <div class="desk-box-header">
+              <h3>מגירת טיוטות</h3>
+              <button id="new-empty-draft-btn" type="button" class="print-btn print-btn-sm">+ כתבה חדשה</button>
+            </div>
+            <div id="drafts-list" class="drafts-stack">
+              <p class="small-meta">אין טיוטות שמורות כרגע.</p>
+            </div>
+          </aside>
+
+          <form id="draft-editor-form" class="desk-form">
+            <div class="desk-box-header">
+              <h3>עריכת כתבה לגיליון</h3>
+              <span id="draft-save-indicator" class="small-meta">טרם נשמר</span>
+            </div>
+
+            <input type="hidden" id="draft-id-input" value="" />
+
+            <div class="desk-row-2">
+              <label class="desk-field">
+                <span>שורת תאריך בגיליון</span>
+                <input id="draft-date-input" type="text" maxlength="80" required placeholder="למשל: היום · 27 בדצמבר 2026" />
+              </label>
+              <label class="desk-field">
+                <span>מדור / נושא</span>
+                <input id="draft-category-input" type="text" maxlength="80" required placeholder="למשל: פוליטיקה ומשפט" />
+              </label>
+            </div>
+
+            <div class="desk-row-title">
+              <label class="desk-field">
+                <span>כותרת ראשית ניטרלית</span>
+                <input id="draft-title-input" type="text" maxlength="240" required placeholder="תיאור ענייני של האירוע ללא שיפוטיות" />
+              </label>
+              <label class="desk-field">
+                <span>מדד פער המציאות (%)</span>
+                <input id="draft-gap-input" type="number" min="0" max="100" value="80" required />
+              </label>
+            </div>
+
+            <label class="desk-field">
+              <span>ידיעת הבסיס: העובדות היבשות והמוסכמות (כל עובדה בשורה נפרדת)</span>
+              <textarea id="draft-facts-input" rows="4" maxlength="3000" required></textarea>
+            </label>
+
+            <label class="desk-field">
+              <span>מה עדיין שנוי במחלוקת עובדתית?</span>
+              <textarea id="draft-disputed-input" rows="2" maxlength="1200"></textarea>
+            </label>
+
+            <div class="desk-row-2">
+              <div class="desk-persona-col">
+                <h4>הפיד של אבי (ימין)</h4>
+                <label class="desk-field">
+                  <span>מה מופיע אצלו בראש הפיד</span>
+                  <textarea id="draft-right-summary" rows="3" maxlength="1500" required></textarea>
+                </label>
+                <label class="desk-field">
+                  <span>השטח המת (מה מוצנע אצלו)</span>
+                  <textarea id="draft-right-blindspot" rows="2" maxlength="1000"></textarea>
+                </label>
+                <label class="desk-field">
+                  <span>מה כואב או מדאיג אותו מתחת לכותרות</span>
+                  <textarea id="draft-right-pain" rows="2" maxlength="1000"></textarea>
+                </label>
+                <div class="small-meta">גזירי עיתונות מצורפים:</div>
+                <div id="draft-right-quotes-preview" class="mini-clippings"></div>
+              </div>
+
+              <div class="desk-persona-col">
+                <h4>הפיד של רועי (מרכז-שמאל)</h4>
+                <label class="desk-field">
+                  <span>מה מופיע אצלו בראש הפיד</span>
+                  <textarea id="draft-left-summary" rows="3" maxlength="1500" required></textarea>
+                </label>
+                <label class="desk-field">
+                  <span>השטח המת (מה מוצנע אצלו)</span>
+                  <textarea id="draft-left-blindspot" rows="2" maxlength="1000"></textarea>
+                </label>
+                <label class="desk-field">
+                  <span>מה כואב או מדאיג אותו מתחת לכותרות</span>
+                  <textarea id="draft-left-pain" rows="2" maxlength="1000"></textarea>
+                </label>
+                <div class="small-meta">גזירי עיתונות מצורפים:</div>
+                <div id="draft-left-quotes-preview" class="mini-clippings"></div>
+              </div>
+            </div>
+
+            <label class="desk-field">
+              <span>סביב שולחן השבת — תמונת החיבור בין שני הצדדים</span>
+              <textarea id="draft-common-input" rows="2" maxlength="1200" required></textarea>
+            </label>
+
+            <label class="desk-field">
+              <span>השאלה המודגשת לשולחן השבת (מה הדבר הנכון שצריך לעשות?)</span>
+              <textarea id="draft-question-input" rows="2" maxlength="600" required placeholder="שאלת מבחן מעשית שמעבירה את הדיון מהאשמות לפתרון..."></textarea>
+            </label>
+
+            <div class="desk-submit-row">
+              <button id="save-draft-btn" type="submit" class="print-btn">שמור במגירת הטיוטות</button>
+              <button id="publish-draft-btn" type="button" class="print-btn print-btn-solid">הדפס ופרסם לגיליון החי</button>
+              <button id="delete-draft-btn" type="button" class="print-btn print-btn-danger hidden">מחק טיוטה</button>
+            </div>
+          </form>
+        </div>
+      </section>
+    </main>
+
+    <footer class="broadsheet-colophon" aria-label="חותם המערכת והצהרת שימוש הוגן">
+      <div class="colophon-inner">
+        <span><strong>מראה כפולה</strong> · הוצאה אזרחית עצמאית ללא מטרות רווח לגישור ולהורדת הקיטוב בשיח הישראלי</span>
+        <span>כל הציטוטים מובאים בקצרה ומקושרים ישירות לידיעות המקור</span>
+      </div>
+      <div class="colophon-legal-box">
+        <p>
+          <strong>הצהרת שימוש הוגן וזכויות יוצרים:</strong>
+          אתר זה פועל כמיזם חברתי-חינוכי ללא מטרות רווח לביקורת תקשורת והשוואת מסגור עיתונאי, בהתאם לסעיף 19 לחוק זכויות יוצרים, התשס״ח–2007 (״שימוש הוגן״ לצורכי ביקורת, סקירה ודיווח עיתונאי). הכותרות והמובאות הקצרות מוצגות לצורך המחשת הבדלי הסיקור בלבד, תוך מתן קרדיט מלא וקישור ישיר לידיעות המקור — ואינן מהוות תחליף לקריאת הכתבות המלאות באתרי המוציאים לאור, שכל הזכויות שמורות להם.
+        </p>
+        <p class="colophon-takedown-line">
+          <strong>נוהל הודעה והסרה:</strong>
+          מערכת עיתון, כתב או בעל זכויות המבקשים להסיר מובאה, לקצרה או לתקן ייחוס מוזמנים לפנות אלינו והפנייה תטופל מיידית:
+          <a href="mailto:nireitan@gmail.com?subject=%D7%94%D7%95%D7%93%D7%A2%D7%94%20%D7%95%D7%94%D7%A1%D7%A8%D7%94%20-%20%D7%9E%D7%A8%D7%90%D7%94%20%D7%9B%D7%A4%D7%95%D7%9C%D7%94">nireitan@gmail.com</a>
+        </p>
+      </div>
+    </footer>
+  </div>
+
+  <script type="module" src="/bundle.js"></script>
+</body>
+</html>

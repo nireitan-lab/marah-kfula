@@ -1,0 +1,137 @@
+rules_version = '2';
+
+// Assumed Data Model:
+// 1. Collection stories (ID: [a-zA-Z0-9_-]+) -> Server-managed published Dual Mirror stories.
+//    Fields: status: string ('published'|'archived'), order: number, editionDate: string (<=80),
+//    category: string (<=80), title: string (<=240), gapScore: number (0..100), gapLabel: string (<=60),
+//    gapFactors: list, agreedFacts: list, disputedFacts: string (<=1200), rightFeed: map, leftFeed: map,
+//    commonGround: string (<=1200), shabbatQuestion: string (<=600), createdAt: int, updatedAt: int.
+// 2. Collection liveClusters (ID: cluster_*) -> Server-managed cross-camp RSS clusters.
+//    Fields: topicTitle: string (<=260), keywords: list, estimatedGap: number, rightArticles: list,
+//    leftArticles: list, scannedAt: int.
+// 3. Collection editorDrafts (ID: draft_*) -> Owner-scoped private working drafts in Editor Co-Pilot mode.
+//    Fields: ownerId: string (required, immutable, <=128), editionDate: string (required, <=80),
+//    category: string (required, <=80), title: string (required, <=240), gapScore: number (required, 0..100),
+//    agreedFactsText: string (required, <=3000), disputedFacts: string (required, <=1200),
+//    rightSummary: string (required, <=1500), rightBlindspot: string (required, <=1000),
+//    rightPain: string (required, <=1000), rightQuotesJson: string (required, <=6000),
+//    leftSummary: string (required, <=1500), leftBlindspot: string (required, <=1000),
+//    leftPain: string (required, <=1000), leftQuotesJson: string (required, <=6000),
+//    commonGround: string (required, <=1200), shabbatQuestion: string (required, <=600),
+//    createdAt: int (required, immutable), updatedAt: int (required).
+//
+// Access Matrix:
+// - stories/{storyId}: get/list: signed-in users where status == 'published'; create/update/delete: server only (false).
+// - liveClusters/{clusterId}: get/list: signed-in users; create/update/delete: server only (false).
+// - editorDrafts/{draftId}: get/list/delete: owner (resource.data.ownerId == request.auth.uid);
+//   create: owner (ownerId == request.auth.uid);
+//   update: owner -> mutable fields: all draft content fields + updatedAt (ownerId, createdAt immutable, updatedAt monotonic).
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidEditorDraft(data) {
+      return hasRequiredFields([
+          'ownerId', 'editionDate', 'category', 'title', 'gapScore',
+          'agreedFactsText', 'disputedFacts', 'rightSummary', 'rightBlindspot',
+          'rightPain', 'rightQuotesJson', 'leftSummary', 'leftBlindspot',
+          'leftPain', 'leftQuotesJson', 'commonGround', 'shabbatQuestion',
+          'createdAt', 'updatedAt'
+        ])
+        && hasOnlyAllowedFields([
+          'ownerId', 'editionDate', 'category', 'title', 'gapScore',
+          'agreedFactsText', 'disputedFacts', 'rightSummary', 'rightBlindspot',
+          'rightPain', 'rightQuotesJson', 'leftSummary', 'leftBlindspot',
+          'leftPain', 'leftQuotesJson', 'commonGround', 'shabbatQuestion',
+          'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId.size() >= 1
+        && data.ownerId.size() <= 128
+        && data.editionDate is string
+        && data.editionDate.size() >= 1
+        && data.editionDate.size() <= 80
+        && data.category is string
+        && data.category.size() >= 1
+        && data.category.size() <= 80
+        && data.title is string
+        && data.title.size() >= 1
+        && data.title.size() <= 240
+        && data.gapScore is number
+        && data.gapScore >= 0
+        && data.gapScore <= 100
+        && data.agreedFactsText is string
+        && data.agreedFactsText.size() >= 1
+        && data.agreedFactsText.size() <= 3000
+        && data.disputedFacts is string
+        && data.disputedFacts.size() <= 1200
+        && data.rightSummary is string
+        && data.rightSummary.size() >= 1
+        && data.rightSummary.size() <= 1500
+        && data.rightBlindspot is string
+        && data.rightBlindspot.size() <= 1000
+        && data.rightPain is string
+        && data.rightPain.size() <= 1000
+        && data.rightQuotesJson is string
+        && data.rightQuotesJson.size() <= 6000
+        && data.leftSummary is string
+        && data.leftSummary.size() >= 1
+        && data.leftSummary.size() <= 1500
+        && data.leftBlindspot is string
+        && data.leftBlindspot.size() <= 1000
+        && data.leftPain is string
+        && data.leftPain.size() <= 1000
+        && data.leftQuotesJson is string
+        && data.leftQuotesJson.size() <= 6000
+        && data.commonGround is string
+        && data.commonGround.size() >= 1
+        && data.commonGround.size() <= 1200
+        && data.shabbatQuestion is string
+        && data.shabbatQuestion.size() >= 1
+        && data.shabbatQuestion.size() <= 600
+        && data.createdAt is int
+        && data.createdAt > 0
+        && data.updatedAt is int
+        && data.updatedAt >= data.createdAt
+        && data.updatedAt <= request.time.toMillis() + 300000;
+    }
+
+    match /stories/{storyId} {
+      allow get, list: if isAuthenticated() && resource != null && resource.data.get('status', '') == 'published';
+      allow create, update, delete: if false;
+    }
+
+    match /liveClusters/{clusterId} {
+      allow get, list: if isAuthenticated();
+      allow create, update, delete: if false;
+    }
+
+    match /editorDrafts/{draftId} {
+      allow get, list: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidEditorDraft(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt'])
+        && request.resource.data.updatedAt >= resource.data.updatedAt
+        && isValidEditorDraft(request.resource.data);
+      allow delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+    }
+  }
+}
