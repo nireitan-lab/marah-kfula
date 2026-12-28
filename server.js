@@ -383,7 +383,11 @@ app.get('/api/stories', async (req, res) => {
 
     if (/^\d{4}-\d{2}-\d{2}$/.test(requestedDay) && requestedDay >= cutoffDay) {
       selectedDay = requestedDay;
-    } else if (requestedStoryId) {
+    }
+    if (
+      requestedStoryId &&
+      !(byDay.get(selectedDay) || []).some((s) => s.id === requestedStoryId)
+    ) {
       const matched = allRecent.find((s) => s.id === requestedStoryId);
       if (matched) selectedDay = matched.editionDay;
     }

@@ -451,6 +451,37 @@ a:hover {
   border-bottom: 1px solid var(--rule-dark);
 }
 
+.article-kicker-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 6px;
+}
+
+.article-kicker-row .rubric-kicker {
+  margin-bottom: 0;
+}
+
+.article-permalink-btn {
+  appearance: none;
+  font-family: var(--font-sans);
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--ink);
+  background-color: var(--paper-tint);
+  border: 1px solid var(--rule-dark);
+  padding: 2px 9px;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.article-permalink-btn:hover {
+  background-color: var(--ink);
+  color: var(--paper);
+}
+
 .rubric-kicker {
   font-family: var(--font-sans);
   font-size: 0.76rem;

@@ -232,12 +232,55 @@ async function ensureSignedIn() {
   }
 }
 
-function buildWhatsAppSummary(story) {
+function buildStoryPermalink(story) {
   const shareUrl = new URL(window.location.origin + '/');
-  if (story.editionDay) {
-    shareUrl.searchParams.set('day', story.editionDay);
+  const day = (story && story.editionDay) || selectedEditionDay;
+  if (day) {
+    shareUrl.searchParams.set('day', day);
   }
-  shareUrl.searchParams.set('story', story.id);
+  if (story && story.id) {
+    shareUrl.searchParams.set('story', story.id);
+  }
+  return shareUrl.toString();
+}
+
+function syncBrowserUrl() {
+  const url = new URL(window.location.href);
+  if (selectedEditionDay) {
+    url.searchParams.set('day', selectedEditionDay);
+  }
+  if (selectedStoryId) {
+    url.searchParams.set('story', selectedStoryId);
+  } else {
+    url.searchParams.delete('story');
+  }
+  window.history.replaceState({}, '', url.toString());
+}
+
+async function copyTextToClipboard(text) {
+  if (navigator.clipboard && navigator.clipboard.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch (_) {}
+  }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', 'true');
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try {
+    ok = document.execCommand('copy');
+  } catch (_) {}
+  document.body.removeChild(ta);
+  return ok;
+}
+
+function buildWhatsAppSummary(story) {
+  const shareUrl = buildStoryPermalink(story);
   const factsLines = (story.agreedFacts || [])
     .slice(0, 3)
     .map((f) => `• ${f}`)
@@ -259,7 +302,7 @@ function buildWhatsAppSummary(story) {
   if (story.shabbatQuestion) {
     lines.push(``, `*השאלה לשולחן השבת:* ${story.shabbatQuestion}`);
   }
-  lines.push(``, `לגזירי העיתונות והלינקים לכל הערוצים: ${shareUrl.toString()}`);
+  lines.push(``, `לגזירי העיתונות והלינקים לכל הערוצים: ${shareUrl}`);
   return lines.join('\n');
 }
 
@@ -711,8 +754,18 @@ function renderStories() {
       <!-- Broadsheet Article Header -->
       <div class="article-header-grid">
         <div>
-          <div class="rubric-kicker">
-            כתבה ${activeIdx + 1} מתוך ${total} · ${escapeHtml(story.category)} · ${escapeHtml(story.editionDate)}
+          <div class="article-kicker-row">
+            <div class="rubric-kicker">
+              כתבה ${activeIdx + 1} מתוך ${total} · ${escapeHtml(story.category)} · ${escapeHtml(story.editionDate)}
+            </div>
+            <button
+              type="button"
+              class="article-permalink-btn"
+              data-copy-link-story="${escapeHtml(story.id)}"
+              title="העתקת קישור ישיר לכתבה זו (כולל התאריך שלה)"
+            >
+              העתק קישור לכתבה ↗
+            </button>
           </div>
           <h2 class="article-main-headline">${escapeHtml(story.title)}</h2>
         </div>
@@ -803,6 +856,14 @@ function renderStories() {
             </button>
             <button
               type="button"
+              id="copy-link-${escapeHtml(story.id)}"
+              class="print-btn"
+              data-copy-link-story="${escapeHtml(story.id)}"
+            >
+              העתק קישור ישיר לכתבה
+            </button>
+            <button
+              type="button"
               id="copy-share-${escapeHtml(story.id)}"
               class="print-btn"
               data-copy-story="${escapeHtml(story.id)}"
@@ -821,14 +882,7 @@ function renderStories() {
 function selectActiveStory(storyId, { scrollToArticle = false } = {}) {
   if (!storyId) return;
   selectedStoryId = storyId;
-  const url = new URL(window.location.href);
-  const firstId = storiesState[0]?.id || '';
-  if (storyId === firstId) {
-    url.searchParams.delete('story');
-  } else {
-    url.searchParams.set('story', storyId);
-  }
-  window.history.replaceState({}, '', url.toString());
+  syncBrowserUrl();
   renderStories();
 
   if (scrollToArticle || window.innerWidth <= 900) {
@@ -843,11 +897,7 @@ async function selectEditionDay(dayIso, { closeCalendar = false } = {}) {
   }
   selectedStoryId = '';
   const url = new URL(window.location.href);
-  if (latestEditionDay && dayIso === latestEditionDay) {
-    url.searchParams.delete('day');
-  } else {
-    url.searchParams.set('day', dayIso);
-  }
+  url.searchParams.set('day', dayIso);
   url.searchParams.delete('story');
   window.history.replaceState({}, '', url.toString());
   await loadPublicStories(dayIso);
@@ -879,6 +929,7 @@ async function loadPublicStories(explicitDay) {
       selectedStoryId = storiesState[0].id;
     }
 
+    syncBrowserUrl();
     renderArchiveNavigator();
     renderStories();
   } catch (err) {
@@ -1313,10 +1364,16 @@ document.addEventListener('click', async (e) => {
   const target = e.target.closest('button, a');
   if (!target) return;
 
-  if (target.id === 'nav-home-link' && latestEditionDay && selectedEditionDay !== latestEditionDay) {
+  if (target.id === 'nav-home-link' && latestEditionDay) {
     e.preventDefault();
     switchView('reader');
-    await selectEditionDay(latestEditionDay, { closeCalendar: true });
+    if (selectedEditionDay !== latestEditionDay) {
+      await selectEditionDay(latestEditionDay, { closeCalendar: true });
+    } else if (storiesState.length > 0) {
+      calendarOpen = false;
+      renderArchiveNavigator();
+      selectActiveStory(storiesState[0].id);
+    }
     return;
   }
 
@@ -1441,12 +1498,27 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
+  const copyLinkStoryId = target.getAttribute('data-copy-link-story');
+  if (copyLinkStoryId) {
+    const story = storiesState.find((s) => s.id === copyLinkStoryId);
+    if (story) {
+      const permalink = buildStoryPermalink(story);
+      const copied = await copyTextToClipboard(permalink);
+      if (copied) {
+        showToast('הקישור הקבוע לכתבה (כולל התאריך) הועתק ללוח.');
+      }
+    }
+    return;
+  }
+
   const copyStoryId = target.getAttribute('data-copy-story');
   if (copyStoryId) {
     const story = storiesState.find((s) => s.id === copyStoryId);
-    if (story && navigator.clipboard) {
-      await navigator.clipboard.writeText(buildWhatsAppSummary(story));
-      showToast('התקציר והקישור הועתקו להדבקה בוואטסאפ.');
+    if (story) {
+      const copied = await copyTextToClipboard(buildWhatsAppSummary(story));
+      if (copied) {
+        showToast('התקציר והקישור הועתקו להדבקה בוואטסאפ.');
+      }
     }
     return;
   }
