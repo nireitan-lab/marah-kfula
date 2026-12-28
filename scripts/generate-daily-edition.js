@@ -155,8 +155,8 @@ async function synthesizeWithGemini(topClusters, editionDay, apiKey) {
    - agreedFacts: מערך של 3-4 עובדות יבשות ומוסכמות ללא פרשנות
    - disputedFacts: מה באמת שנוי במחלוקת עובדתית
    - rightFeed (הפיד של אבי - ימין): outletsSummary, summary, blindspot, pain, quotes
-   - leftFeed (הפיד של רועי - מרכז-שמאל): outletsSummary, summary, blindspot, pain, quotes
-   - harediFeed (הפיד של יהודה - הזווית החרדית): outletsSummary, summary, blindspot, pain, quotes (אם אין קישור חרדי ישיר באשכול, השתמש בקישור הרלוונטי ביותר מהאשכול ונתח ביושר את הזווית החרדית)
+   - leftFeed (הפיד של נועה - מרכז-שמאל): outletsSummary, summary, blindspot, pain, quotes
+   - harediFeed (הפיד של חני - הזווית החרדית): outletsSummary, summary, blindspot, pain, quotes (אם אין קישור חרדי ישיר באשכול, השתמש בקישור הרלוונטי ביותר מהאשכול ונתח ביושר את הזווית החרדית)
    - arabFeed (הפיד של ראמי - הזווית הערבית-ישראלית): outletsSummary, summary, blindspot, pain, quotes (אם אין קישור ערבי ישיר באשכול, השתמש בקישור הרלוונטי ביותר מהאשכול ונתח ביושר את הזווית הערבית-ישראלית)
    - commonGround: פסקה מאזנת המחברת את שתי התמונות ("סביב שולחן השבת")
    - shabbatQuestion: שאלה אחת חדה, מעשית והוגנת לשולחן השבת שעוזרת לכולם לחשוב מה הדבר הנכון לעשות במקום להאשים.

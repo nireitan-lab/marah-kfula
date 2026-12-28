@@ -99,26 +99,30 @@ const PERSONA_META = {
   right: {
     field: 'rightFeed',
     name: 'אבי',
+    isFemale: false,
     sideKicker: 'מהצד הימני',
-    img: '/images/avi-right.jpg'
+    img: '/images/avi-right.jpg?v=2'
   },
   left: {
     field: 'leftFeed',
-    name: 'רועי',
+    name: 'נועה',
+    isFemale: true,
     sideKicker: 'מהצד המרכזי-שמאלי',
-    img: '/images/roee-left.jpg'
+    img: '/images/noa-left.jpg?v=2'
   },
   haredi: {
     field: 'harediFeed',
-    name: 'יהודה',
+    name: 'חני',
+    isFemale: true,
     sideKicker: 'מהזווית החרדית',
-    img: '/images/yehuda-haredi.jpg'
+    img: '/images/chani-haredi.jpg?v=2'
   },
   arab: {
     field: 'arabFeed',
     name: 'ראמי',
+    isFemale: false,
     sideKicker: 'מהזווית הערבית-ישראלית',
-    img: '/images/rami-arab.jpg'
+    img: '/images/rami-arab.jpg?v=2'
   }
 };
 
@@ -232,7 +236,7 @@ function buildWhatsAppSummary(story) {
     ``,
     `*מה אבי (ימין) רואה בפיד שלו:* ${(story.rightFeed && story.rightFeed.summary) || ''}`,
     ``,
-    `*מה רועי (מרכז-שמאל) רואה בפיד שלו:* ${(story.leftFeed && story.leftFeed.summary) || ''}`,
+    `*מה נועה (מרכז-שמאל) רואה בפיד שלה:* ${(story.leftFeed && story.leftFeed.summary) || ''}`,
     ``,
     `*סביב שולחן השבת:* ${story.commonGround || ''}`
   ];
@@ -269,6 +273,8 @@ function renderPressClippings(quotes) {
 function renderPersonaColumn(story, personaKey) {
   const meta = PERSONA_META[personaKey] || PERSONA_META.right;
   const feed = story[meta.field] || {};
+  const feedPronoun = meta.isFemale ? 'שלה' : 'שלו';
+  const atPronoun = meta.isFemale ? 'אצלה' : 'אצלו';
 
   return `
     <div class="exposure-column">
@@ -278,7 +284,7 @@ function renderPersonaColumn(story, personaKey) {
         </div>
         <div>
           <div class="rubric-kicker" style="margin-bottom:2px">${meta.sideKicker}</div>
-          <h4 class="exposure-title">מה ${meta.name} רואה בפיד שלו</h4>
+          <h4 class="exposure-title">מה ${meta.name} רואה בפיד ${feedPronoun}</h4>
           <div class="exposure-outlets-line">מקורות: ${escapeHtml(feed.outletsSummary || '')}</div>
         </div>
       </div>
@@ -287,7 +293,7 @@ function renderPersonaColumn(story, personaKey) {
 
       <div class="exposure-insights-stack">
         <div class="exposure-insight-item">
-          <div class="insight-label">מה כמעט לא מופיע אצלו בפיד (השטח המת)</div>
+          <div class="insight-label">מה כמעט לא מופיע ${atPronoun} בפיד (השטח המת)</div>
           <p>${escapeHtml(feed.blindspot || '')}</p>
         </div>
         <div class="exposure-insight-item">
@@ -331,10 +337,10 @@ function renderExtraPerspectivesSection(story) {
                 aria-pressed="${isHarediOpen ? 'true' : 'false'}"
               >
                 <span class="extra-chip-avatar">
-                  <img src="/images/yehuda-haredi.jpg" alt="יהודה" />
+                  <img src="/images/chani-haredi.jpg?v=2" alt="חני" />
                 </span>
                 <span class="extra-chip-text">
-                  <span class="extra-chip-name">יהודה</span>
+                  <span class="extra-chip-name">חני</span>
                   <span class="extra-chip-sub">העיתונות החרדית</span>
                 </span>
                 <span class="extra-chip-state" aria-hidden="true">${isHarediOpen ? '✕' : '+'}</span>
@@ -352,7 +358,7 @@ function renderExtraPerspectivesSection(story) {
                 aria-pressed="${isArabOpen ? 'true' : 'false'}"
               >
                 <span class="extra-chip-avatar">
-                  <img src="/images/rami-arab.jpg" alt="ראמי" />
+                  <img src="/images/rami-arab.jpg?v=2" alt="ראמי" />
                 </span>
                 <span class="extra-chip-text">
                   <span class="extra-chip-name">ראמי</span>
@@ -636,10 +642,10 @@ function renderStories() {
             }
           </section>
 
-          <!-- PART 2: DEFAULT SIDE-BY-SIDE DUAL COMPARISON (AVI & ROEE) + SUBTLE BOTTOM EXTRA PERSPECTIVES BAR -->
+          <!-- PART 2: DEFAULT SIDE-BY-SIDE DUAL COMPARISON (AVI & NOA) + SUBTLE BOTTOM EXTRA PERSPECTIVES BAR -->
           <section class="dual-mirror-section" aria-label="השוואה כפולה בין שני צידי המתרס">
             <div class="section-overline">
-              <h3>ב. אותו אירוע, שני עולמות — הפיד של אבי מול הפיד של רועי</h3>
+              <h3>ב. אותו אירוע, שני עולמות — הפיד של אבי מול הפיד של נועה</h3>
               <span class="small-meta">השוואה ישירה בין המסגור, השטחים המתים והציטוטים בכל צד</span>
             </div>
 
@@ -865,7 +871,7 @@ function renderClusters(clusters) {
               .join('')}
           </div>
           <div>
-            <strong>בפיד של רועי:</strong>
+            <strong>בפיד של נועה:</strong>
             ${(c.leftArticles || [])
               .slice(0, 2)
               .map((a) => `<div>• ${escapeHtml(a.outlet)}: ${escapeHtml(a.headline)}</div>`)
@@ -909,7 +915,7 @@ async function runLiveRssScan() {
   const metaLabel = document.getElementById('scan-meta-label');
   const healthStrip = document.getElementById('feed-health-strip');
   btn.disabled = true;
-  btn.textContent = 'סורק כעת 8 מערכות עיתונים...';
+  btn.textContent = 'סורק כעת 10 מערכות עיתונים...';
 
   try {
     const token = await user.getIdToken();
@@ -923,7 +929,7 @@ async function runLiveRssScan() {
       return;
     }
 
-    metaLabel.textContent = `נסרקו ${data.totalArticlesFetched} ידיעות · זוהו ${data.clusters.length} אירועים המופיעים במקביל אצל אבי ורועי`;
+    metaLabel.textContent = `נסרקו ${data.totalArticlesFetched} ידיעות · זוהו ${data.clusters.length} אירועים המופיעים במקביל אצל אבי ונועה`;
     if (healthStrip && Array.isArray(data.feedHealth)) {
       healthStrip.classList.remove('hidden');
       healthStrip.innerHTML = data.feedHealth
@@ -981,8 +987,8 @@ function loadClusterIntoComposer(cluster) {
     rightPain: 'מה החשש המהותי של אבי סביב האירוע?',
     rightQuotesJson: JSON.stringify(rightQuotes),
     leftSummary: leftQuotes.map((q) => `${q.outlet}: "${q.headline}"`).join(' | '),
-    leftBlindspot: 'מה מוצנע בסיקור שרועי רואה?',
-    leftPain: 'מה החשש המהותי של רועי סביב האירוע?',
+    leftBlindspot: 'מה מוצנע בסיקור שנועה רואה?',
+    leftPain: 'מה החשש המהותי של נועה סביב האירוע?',
     leftQuotesJson: JSON.stringify(leftQuotes),
     commonGround: 'משפט מסכם שמחבר את שתי התמונות.',
     shabbatQuestion: 'איזה פתרון מעשי או כלל הוגן שני הצדדים היו מוכנים לקבל סביב שולחן השבת?'
