@@ -40,17 +40,47 @@ function formatHebrewDisplayDate(dayIso) {
   }).format(dt);
 }
 
+const HEB_DAYS_GEMATRIA = [
+  '',
+  'א׳', 'ב׳', 'ג׳', 'ד׳', 'ה׳', 'ו׳', 'ז׳', 'ח׳', 'ט׳', 'י׳',
+  'י״א', 'י״ב', 'י״ג', 'י״ד', 'ט״ו', 'ט״ז', 'י״ז', 'י״ח', 'י״ט', 'כ׳',
+  'כ״א', 'כ״ב', 'כ״ג', 'כ״ד', 'כ״ה', 'כ״ו', 'כ״ז', 'כ״ח', 'כ״ט', 'ל׳'
+];
+
+function formatHebrewYearGematria(yearNum) {
+  const HUNDREDS = ['', 'ק', 'ר', 'ש', 'ת', 'תק', 'תר', 'תש', 'תת', 'תתק'];
+  const TENS = ['', 'י', 'כ', 'ל', 'מ', 'נ', 'ס', 'ע', 'פ', 'צ'];
+  const ONES = ['', 'א', 'ב', 'ג', 'ד', 'ה', 'ו', 'ז', 'ח', 'ט'];
+  const thousands = Math.floor(yearNum / 1000);
+  let rem = yearNum % 1000;
+  const h = HUNDREDS[Math.floor(rem / 100)] || '';
+  rem %= 100;
+  let body = h;
+  if (rem === 15) body += 'טו';
+  else if (rem === 16) body += 'טז';
+  else body += (TENS[Math.floor(rem / 10)] || '') + (ONES[rem % 10] || '');
+  const bodyFormatted =
+    body.length > 1 ? `${body.slice(0, -1)}״${body.slice(-1)}` : `${body}׳`;
+  return thousands > 0 ? `${ONES[thousands] || ''}׳${bodyFormatted}` : bodyFormatted;
+}
+
 function formatHebrewJewishDateline(dayIso) {
   const [y, m, d] = dayIso.split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
-  const heb = new Intl.DateTimeFormat('he-IL-u-ca-hebrew', {
+  const parts = new Intl.DateTimeFormat('he-IL-u-ca-hebrew', {
     timeZone: 'UTC',
     weekday: 'long',
     day: 'numeric',
     month: 'long',
     year: 'numeric'
-  }).format(dt);
-  return `גיליון יומי · ${heb}`;
+  }).formatToParts(dt);
+  const weekday = parts.find((p) => p.type === 'weekday')?.value || '';
+  const dayNum = Number(parts.find((p) => p.type === 'day')?.value || 0);
+  const month = parts.find((p) => p.type === 'month')?.value || '';
+  const yearNum = Number(parts.find((p) => p.type === 'year')?.value || 0);
+  const dayHeb = HEB_DAYS_GEMATRIA[dayNum] || String(dayNum);
+  const yearHeb = yearNum >= 5000 ? formatHebrewYearGematria(yearNum) : String(yearNum);
+  return `גיליון יומי · ${weekday}, ${dayHeb} ב${month.replace(/^ב/, '')} ${yearHeb}`;
 }
 
 function mapArticlesToQuotes(articles, fallbackTag) {
@@ -171,35 +201,76 @@ ${JSON.stringify((worldArticles || []).slice(0, 15), null, 2)}
 
 החזר JSON תקין בלבד במבנה: { "stories": [ ...3 כתבות... ] }`;
 
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
-    apiKey
-  )}`;
+  const candidateModels = [
+    process.env.GEMINI_MODEL,
+    'gemini-3.5-flash-lite',
+    'gemini-3.5-flash',
+    'gemini-3-flash-preview'
+  ].filter(Boolean);
 
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [{ role: 'user', parts: [{ text: prompt }] }],
-      generationConfig: {
-        temperature: 0.25,
-        maxOutputTokens: 16384,
-        responseMimeType: 'application/json'
+  try {
+    const listRes = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`
+    );
+    if (listRes.ok) {
+      const listJson = await listRes.json();
+      const dynamicFlash = (listJson.models || [])
+        .filter(
+          (m) =>
+            Array.isArray(m.supportedGenerationMethods) &&
+            m.supportedGenerationMethods.includes('generateContent') &&
+            /^models\/gemini-[345].*flash/i.test(m.name || '') &&
+            !/tts|image|audio|live|embedding/i.test(m.name || '')
+        )
+        .map((m) => m.name.replace(/^models\//, ''));
+      for (const dm of dynamicFlash) {
+        if (!candidateModels.includes(dm)) candidateModels.push(dm);
       }
-    })
-  });
+    }
+  } catch (_) {}
 
-  if (!res.ok) {
-    const txt = await res.text();
-    throw new Error(`Gemini API returned ${res.status}: ${txt.slice(0, 300)}`);
+  let lastErr = null;
+  for (const modelId of candidateModels) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      modelId
+    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+    const res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        generationConfig: {
+          temperature: 0.25,
+          maxOutputTokens: 16384,
+          responseMimeType: 'application/json'
+        }
+      })
+    });
+
+    if (!res.ok) {
+      const txt = await res.text();
+      lastErr = new Error(`Gemini model ${modelId} returned ${res.status}: ${txt.slice(0, 260)}`);
+      if (res.status === 404 || res.status === 400 || res.status === 429 || res.status === 503) {
+        console.warn(`[Marah Kfula] ${lastErr.message} — trying next available model...`);
+        continue;
+      }
+      throw lastErr;
+    }
+
+    const payload = await res.json();
+    const rawText = payload?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+    const cleaned = rawText.replace(/^```json\s*/i, '').replace(/\s*```$/i, '').trim();
+    const parsed = JSON.parse(cleaned);
+    if (!parsed || !Array.isArray(parsed.stories) || parsed.stories.length === 0) {
+      lastErr = new Error(`Gemini model ${modelId} response did not include valid stories array`);
+      continue;
+    }
+    console.log(`[Marah Kfula] Successfully synthesized 3 stories with model: ${modelId}`);
+    return parsed.stories.slice(0, 3);
   }
 
-  const payload = await res.json();
-  const rawText = payload?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-  const parsed = JSON.parse(rawText);
-  if (!parsed || !Array.isArray(parsed.stories) || parsed.stories.length === 0) {
-    throw new Error('Gemini response did not include valid stories array');
-  }
-  return parsed.stories.slice(0, 3);
+  throw lastErr || new Error('No compatible Gemini model succeeded');
 }
 
 async function acquirePublishBearerToken() {
