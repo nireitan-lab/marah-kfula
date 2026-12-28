@@ -141,14 +141,14 @@ function buildFallbackStoriesFromClusters(clusters, editionDay) {
   });
 }
 
-async function synthesizeWithGemini(topClusters, editionDay, apiKey) {
+async function synthesizeWithGemini(topClusters, worldArticles, editionDay, apiKey) {
   const displayDate = `מהדורת סוף היום · ${formatHebrewDisplayDate(editionDay)}`;
   const prompt = `אתה העורך הראשי של "מראה כפולה" — יומון ישראלי עצמאי ומאוזן בסגנון עיתון דפוס קלאסי המגשר בין המחנות בישראל.
-לפניך 3 אשכולות החדשות המהותיים ביותר של היום (${editionDay}), שנאספו כעת בזמן אמת מ-RSS של כלי התקשורת בישראל.
+לפניך 3 אשכולות החדשות המהותיים ביותר של היום (${editionDay}) מכלי התקשורת בישראל, ולצדם רשימת הכתבות על ישראל שפורסמו היום בעיתונות האירופית והבינלאומית (worldArticles).
 
 כללים מחייבים:
 1. שמור על ניטרליות עיתונאית קפדנית, ללא סלנג, ללא אימוג'ים וללא זלזול באף צד.
-2. בכל מערך quotes חובה להשתמש אך ורק בכתובות URL, שמות ערוצים וכותרות אמיתיים מתוך האשכול שסופק לך — אל תמציא קישורים לעולם.
+2. בכל מערך quotes חובה להשתמש אך ורק בכתובות URL, שמות ערוצים וכותרות אמיתיים מתוך הנתונים שסופקו לך — אל תמציא קישורים לעולם.
 3. עבור כל אחד מ-3 האשכולות הפק אובייקט כתבה מלא הכולל:
    - editionDate ("${displayDate}"), category, title (כותרת ראשית ניטרלית ועניינית), gapScore (מספר 50-96), gapLabel ("פער גבוה מאוד" או "פער גבוה")
    - gapFactors: בדיוק 3 גורמים המסבירים את אחוז הפער (title, score, detail)
@@ -156,13 +156,17 @@ async function synthesizeWithGemini(topClusters, editionDay, apiKey) {
    - disputedFacts: מה באמת שנוי במחלוקת עובדתית
    - rightFeed (הפיד של אבי - ימין): outletsSummary, summary, blindspot, pain, quotes
    - leftFeed (הפיד של נועה - מרכז-שמאל): outletsSummary, summary, blindspot, pain, quotes
-   - harediFeed (הפיד של חני - הזווית החרדית): outletsSummary, summary, blindspot, pain, quotes (אם אין קישור חרדי ישיר באשכול, השתמש בקישור הרלוונטי ביותר מהאשכול ונתח ביושר את הזווית החרדית)
-   - arabFeed (הפיד של ראמי - הזווית הערבית-ישראלית): outletsSummary, summary, blindspot, pain, quotes (אם אין קישור ערבי ישיר באשכול, השתמש בקישור הרלוונטי ביותר מהאשכול ונתח ביושר את הזווית הערבית-ישראלית)
+   - harediFeed (הפיד של חני - הזווית החרדית): outletsSummary, summary, blindspot, pain, quotes
+   - arabFeed (הפיד של ראמי - הזווית הערבית-ישראלית): outletsSummary, summary, blindspot, pain, quotes
+   - worldFeed (הפיד של קלרה מפריז - מבט מאירופה): **תנאי מחייב** — בדוק אם הנושא של האשכול סוקר בפועל בתוך worldArticles. אם כן, הפק אובייקט worldFeed הכולל את הזווית האירופית מבחוץ (outletsSummary, summary, blindspot, pain) ומערך quotes המתורגמים לעברית מתוך הכתבות המתאימות ב-worldArticles (תוך ציון אופי העיתון ב-stanceTag, למשל שידור ציבורי צרפתי / שמאל ליברלי אירופי / מרכז-ימין כלכלי). **אם האירוע פנים-ישראלי ולא הופיע ב-worldArticles — החזר worldFeed: null כדי שהכפתור של קלרה לא יוצג בכתבה זו.**
    - commonGround: פסקה מאזנת המחברת את שתי התמונות ("סביב שולחן השבת")
    - shabbatQuestion: שאלה אחת חדה, מעשית והוגנת לשולחן השבת שעוזרת לכולם לחשוב מה הדבר הנכון לעשות במקום להאשים.
 
-נתוני 3 האשכולות החיים:
+נתוני 3 האשכולות החיים מישראל:
 ${JSON.stringify(topClusters, null, 2)}
+
+כתבות היום מהעיתונות האירופית על ישראל (worldArticles):
+${JSON.stringify((worldArticles || []).slice(0, 15), null, 2)}
 
 החזר JSON תקין בלבד במבנה: { "stories": [ ...3 כתבות... ] }`;
 
@@ -230,10 +234,10 @@ async function main() {
   const editionDay = process.env.EDITION_DAY || getIsraelDayISO();
   const editionHebrewDay = formatHebrewJewishDateline(editionDay);
 
-  console.log(`[Marah Kfula] Scanning live Israeli RSS feeds for edition ${editionDay}...`);
+  console.log(`[Marah Kfula] Scanning live Israeli & European RSS feeds for edition ${editionDay}...`);
   const scan = await scanAndClusterIsraeliFeeds();
   console.log(
-    `[Marah Kfula] Fetched ${scan.totalArticlesFetched} articles across ${scan.feedHealth.length} feeds; found ${scan.clusters.length} cross-camp clusters.`
+    `[Marah Kfula] Fetched ${scan.totalArticlesFetched} articles (${scan.worldArticles?.length || 0} European); found ${scan.clusters.length} cross-camp clusters.`
   );
 
   if (!scan.clusters.length) {
@@ -246,7 +250,12 @@ async function main() {
   if (process.env.GEMINI_API_KEY) {
     try {
       console.log('[Marah Kfula] Synthesizing 3 Dual Mirror stories with Gemini 2.5 Flash...');
-      stories = await synthesizeWithGemini(topThree, editionDay, process.env.GEMINI_API_KEY.trim());
+      stories = await synthesizeWithGemini(
+        topThree,
+        scan.worldArticles || [],
+        editionDay,
+        process.env.GEMINI_API_KEY.trim()
+      );
     } catch (geminiErr) {
       console.warn(
         '[Marah Kfula] Gemini synthesis failed, falling back to structured RSS cluster builder:',

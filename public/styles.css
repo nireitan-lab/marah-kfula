@@ -1326,6 +1326,14 @@ a:hover {
   grid-template-columns: 1fr;
 }
 
+.persona-exposure-extra.triple-extra-col {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.persona-exposure-extra .exposure-column:not(:last-child) {
+  border-left: 1px solid var(--rule-dark);
+}
+
 .persona-exposure-extra.single-extra-col .exposure-column:first-child {
   border-left: none;
 }
@@ -1390,6 +1398,7 @@ a:hover {
   .newspaper-two-cols,
   .persona-exposure-dual,
   .persona-exposure-extra,
+  .persona-exposure-extra.triple-extra-col,
   .gap-drawer-columns,
   .clusters-columns,
   .desk-composer-layout,
@@ -1404,7 +1413,8 @@ a:hover {
     padding-left: 0;
     padding-right: 0;
   }
-  .exposure-column:first-child {
+  .exposure-column:first-child,
+  .persona-exposure-extra .exposure-column:not(:last-child) {
     border-left: none;
     border-bottom: 2px solid var(--rule-dark);
   }

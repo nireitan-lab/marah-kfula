@@ -123,6 +123,14 @@ const PERSONA_META = {
     isFemale: false,
     sideKicker: 'מהזווית הערבית-ישראלית',
     img: '/images/rami-arab.jpg?v=2'
+  },
+  world: {
+    field: 'worldFeed',
+    name: 'קלרה מפריז',
+    isFemale: true,
+    sideKicker: 'מבט מבחוץ · העיתונות האירופית',
+    clippingsCaption: 'גזירי עיתונות מהתקשורת האירופית והבינלאומית (בתרגום לעברית):',
+    img: '/images/clara-world.jpg?v=1'
   }
 };
 
@@ -275,6 +283,8 @@ function renderPersonaColumn(story, personaKey) {
   const feed = story[meta.field] || {};
   const feedPronoun = meta.isFemale ? 'שלה' : 'שלו';
   const atPronoun = meta.isFemale ? 'אצלה' : 'אצלו';
+  const clippingsHeader =
+    meta.clippingsCaption || `גזירי עיתונות וציטוטים מילוליים מתוך הפיד של ${meta.name}:`;
 
   return `
     <div class="exposure-column">
@@ -302,7 +312,7 @@ function renderPersonaColumn(story, personaKey) {
         </div>
       </div>
 
-      <div class="clippings-header">גזירי עיתונות וציטוטים מילוליים מתוך הפיד של ${meta.name}:</div>
+      <div class="clippings-header">${escapeHtml(clippingsHeader)}</div>
       <div class="clippings-stack">
         ${renderPressClippings(feed.quotes)}
       </div>
@@ -313,12 +323,16 @@ function renderPersonaColumn(story, personaKey) {
 function renderExtraPerspectivesSection(story) {
   const hasHaredi = Boolean(story.harediFeed && story.harediFeed.summary);
   const hasArab = Boolean(story.arabFeed && story.arabFeed.summary);
-  if (!hasHaredi && !hasArab) return '';
+  const hasWorld = Boolean(story.worldFeed && story.worldFeed.summary);
+  if (!hasHaredi && !hasArab && !hasWorld) return '';
 
   const activeSet = expandedExtraPerspectives.get(story.id) || new Set();
   const isHarediOpen = hasHaredi && activeSet.has('haredi');
   const isArabOpen = hasArab && activeSet.has('arab');
-  const openCount = (isHarediOpen ? 1 : 0) + (isArabOpen ? 1 : 0);
+  const isWorldOpen = hasWorld && activeSet.has('world');
+  const openCount = (isHarediOpen ? 1 : 0) + (isArabOpen ? 1 : 0) + (isWorldOpen ? 1 : 0);
+  const colsClass =
+    openCount === 1 ? 'single-extra-col' : openCount === 3 ? 'triple-extra-col' : '';
 
   return `
     <div class="extra-perspectives-bar" aria-label="נקודות מבט נוספות">
@@ -368,13 +382,35 @@ function renderExtraPerspectivesSection(story) {
               </button>`
             : ''
         }
+        ${
+          hasWorld
+            ? `<button
+                type="button"
+                id="extra-world-${escapeHtml(story.id)}"
+                class="extra-persona-chip ${isWorldOpen ? 'is-active' : ''}"
+                data-extra-story="${escapeHtml(story.id)}"
+                data-extra-persona="world"
+                aria-pressed="${isWorldOpen ? 'true' : 'false'}"
+              >
+                <span class="extra-chip-avatar">
+                  <img src="/images/clara-world.jpg?v=1" alt="קלרה מפריז" />
+                </span>
+                <span class="extra-chip-text">
+                  <span class="extra-chip-name">קלרה</span>
+                  <span class="extra-chip-sub">פריז · העיתונות האירופית</span>
+                </span>
+                <span class="extra-chip-state" aria-hidden="true">${isWorldOpen ? '✕' : '+'}</span>
+              </button>`
+            : ''
+        }
       </div>
     </div>
     ${
       openCount > 0
-        ? `<div class="persona-exposure-extra ${openCount === 1 ? 'single-extra-col' : ''}">
+        ? `<div class="persona-exposure-extra ${colsClass}">
             ${isHarediOpen ? renderPersonaColumn(story, 'haredi') : ''}
             ${isArabOpen ? renderPersonaColumn(story, 'arab') : ''}
+            ${isWorldOpen ? renderPersonaColumn(story, 'world') : ''}
           </div>`
         : ''
     }
@@ -1213,7 +1249,10 @@ document.addEventListener('click', async (e) => {
 
   const extraStoryId = target.getAttribute('data-extra-story');
   const extraPersona = target.getAttribute('data-extra-persona');
-  if (extraStoryId && (extraPersona === 'haredi' || extraPersona === 'arab')) {
+  if (
+    extraStoryId &&
+    (extraPersona === 'haredi' || extraPersona === 'arab' || extraPersona === 'world')
+  ) {
     const currentSet = expandedExtraPerspectives.get(extraStoryId) || new Set();
     if (currentSet.has(extraPersona)) {
       currentSet.delete(extraPersona);

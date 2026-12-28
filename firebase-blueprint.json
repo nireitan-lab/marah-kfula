@@ -69,15 +69,19 @@
         },
         "leftFeed": {
           "type": "object",
-          "description": "Framing summary, blindspot, underlying concern, and verbatim outlet quotes for Roee (Center-Left feed)"
+          "description": "Framing summary, blindspot, underlying concern, and verbatim outlet quotes for Noa (Center-Left feed)"
         },
         "harediFeed": {
           "type": "object",
-          "description": "Optional additional perspective: Yehuda (Haredi press framing, blindspot, pain, and outlet quotes)"
+          "description": "Optional additional perspective: Chani (Haredi press framing, blindspot, pain, and outlet quotes)"
         },
         "arabFeed": {
           "type": "object",
           "description": "Optional additional perspective: Rami (Arab-Israeli press framing, blindspot, pain, and outlet quotes)"
+        },
+        "worldFeed": {
+          "type": "object",
+          "description": "Optional conditional perspective: Clara from Paris (European/international press coverage, omitted when event was not covered abroad)"
         },
         "commonGround": {
           "type": "string",

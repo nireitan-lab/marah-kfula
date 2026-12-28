@@ -73,6 +73,17 @@ const FEEDS = [
       'https://news.google.com/rss/search?q=' +
       encodeURIComponent('site:makan.org.il OR site:bokra.net OR "החברה הערבית" OR "רע״מ" OR "חד״ש" when:1d') +
       '&hl=he&gl=IL&ceid=IL:he'
+  },
+  {
+    name: 'Google News · אירופה על ישראל',
+    camp: 'world',
+    stanceTag: 'France 24 / Le Monde / Guardian / FT / DW / Reuters',
+    url:
+      'https://news.google.com/rss/search?q=' +
+      encodeURIComponent(
+        '(site:france24.com OR site:lemonde.fr OR site:theguardian.com OR site:ft.com OR site:dw.com OR site:reuters.com) (Israel OR "Tel Aviv" OR Jerusalem) when:1d'
+      ) +
+      '&hl=en-GB&gl=GB&ceid=GB:en'
   }
 ];
 
@@ -240,13 +251,27 @@ async function scanAndClusterIsraeliFeeds() {
     count: r.items.length
   }));
 
+  const worldArticles = [];
+  const hebrewItems = [];
   for (const r of results) {
-    allItems.push(...r.items);
+    for (const item of r.items) {
+      if (item.camp === 'world') {
+        worldArticles.push({
+          outlet: item.outlet,
+          stanceTag: item.stanceTag,
+          headline: item.headline,
+          snippet: item.snippet,
+          url: item.url
+        });
+      } else {
+        hebrewItems.push(item);
+      }
+    }
   }
 
-  // Build clusters via greedy token-overlap matching
+  // Build clusters via greedy token-overlap matching on Israeli Hebrew feeds
   const clusters = [];
-  for (const article of allItems) {
+  for (const article of hebrewItems) {
     let bestCluster = null;
     let bestOverlap = [];
 
@@ -336,8 +361,9 @@ async function scanAndClusterIsraeliFeeds() {
 
   return {
     scannedAt: Date.now(),
-    totalArticlesFetched: allItems.length,
+    totalArticlesFetched: hebrewItems.length + worldArticles.length,
     feedHealth,
+    worldArticles: worldArticles.slice(0, 15),
     clusters: crossCamp
   };
 }

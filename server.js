@@ -105,6 +105,7 @@ async function ensureSeededStories() {
           !data.editionDay ||
           !data.harediFeed ||
           !data.arabFeed ||
+          (story.worldFeed && !data.worldFeed) ||
           !data.shabbatQuestion ||
           data.commonGround !== story.commonGround
         ) {
@@ -616,6 +617,7 @@ app.post('/api/cron/publish-edition', async (req, res) => {
 
       const harediFeed = sanitizeFeedBlock(item.harediFeed, 'עיתונות חרדית');
       const arabFeed = sanitizeFeedBlock(item.arabFeed, 'תקשורת ערבית-ישראלית');
+      const worldFeed = sanitizeFeedBlock(item.worldFeed, 'העיתונות האירופית');
 
       const docId = `edition_${editionDay}_${idx + 1}`;
       const record = {
@@ -655,6 +657,7 @@ app.post('/api/cron/publish-edition', async (req, res) => {
         leftFeed,
         ...(harediFeed ? { harediFeed } : {}),
         ...(arabFeed ? { arabFeed } : {}),
+        ...(worldFeed ? { worldFeed } : {}),
         commonGround: String(item.commonGround || '').trim().slice(0, 1200),
         shabbatQuestion: String(item.shabbatQuestion || '').trim().slice(0, 600),
         publishedBy: authResult.actor,
