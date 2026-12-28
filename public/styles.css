@@ -114,37 +114,14 @@ a:hover {
 /* Grand Masthead */
 .masthead-centerpiece {
   padding: 18px 0 14px;
-}
-
-.masthead-ears {
-  display: grid;
-  grid-template-columns: 200px 1fr 200px;
-  align-items: center;
-  gap: 16px;
-}
-
-.masthead-ear {
-  border: 1px solid var(--rule-light);
-  padding: 8px 10px;
-  text-align: center;
-  font-family: var(--font-sans);
-  font-size: 0.74rem;
-  line-height: 1.4;
-  color: var(--ink-muted);
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.masthead-ear strong {
-  font-family: var(--font-serif);
-  font-size: 0.88rem;
-  color: var(--ink);
+  justify-content: center;
 }
 
 .masthead-title-link {
   text-decoration: none !important;
   text-align: center;
+  display: inline-block;
 }
 
 .masthead-title {
@@ -1583,12 +1560,6 @@ a:hover {
 @media (max-width: 900px) {
   .newspaper-page {
     padding: 14px 18px 36px;
-  }
-  .masthead-ears {
-    grid-template-columns: 1fr;
-  }
-  .masthead-ear {
-    display: none;
   }
   .masthead-title {
     font-size: 2.7rem;
