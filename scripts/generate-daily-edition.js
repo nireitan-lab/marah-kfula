@@ -171,42 +171,139 @@ function buildFallbackStoriesFromClusters(clusters, editionDay) {
   });
 }
 
-async function synthesizeWithGemini(topClusters, worldArticles, editionDay, apiKey) {
-  const displayDate = `מהדורת סוף היום · ${formatHebrewDisplayDate(editionDay)}`;
-  const prompt = `אתה העורך הראשי של "מראה כפולה" — יומון ישראלי עצמאי ומאוזן בסגנון עיתון דפוס קלאסי המגשר בין המחנות בישראל.
-לפניך 3 אשכולות החדשות המהותיים ביותר של היום (${editionDay}) מכלי התקשורת בישראל, ולצדם רשימת הכתבות על ישראל שפורסמו היום בעיתונות האירופית והבינלאומית (worldArticles).
+function cleanHebrewEditorialText(raw) {
+  if (raw == null) return '';
+  let text = String(raw)
+    .replace(/&nbsp;|&#160;/gi, ' ')
+    .replace(/&quot;|&#34;|&ldquo;|&rdquo;/gi, '"')
+    .replace(/&#0*39;|&apos;|&lsquo;|&rsquo;/gi, "'")
+    .replace(/&ndash;|&#8211;/gi, '–')
+    .replace(/&mdash;|&#8212;/gi, '—')
+    .replace(/&hellip;|&#8230;/gi, '…')
+    .replace(/&#(\d+);/g, (_, code) => {
+      const n = Number(code);
+      return n >= 32 && n <= 0x10ffff ? String.fromCodePoint(n) : ' ';
+    })
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => {
+      const n = parseInt(hex, 16);
+      return n >= 32 && n <= 0x10ffff ? String.fromCodePoint(n) : ' ';
+    })
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/\*\*+/g, '');
 
-כללים מחייבים:
-1. שמור על ניטרליות עיתונאית קפדנית, ללא סלנג, ללא אימוג'ים וללא זלזול באף צד.
-2. בכל מערך quotes חובה להשתמש אך ורק בכתובות URL, שמות ערוצים וכותרות אמיתיים מתוך הנתונים שסופקו לך — אל תמציא קישורים לעולם.
-3. עבור כל אחד מ-3 האשכולות הפק אובייקט כתבה מלא הכולל:
-   - editionDate ("${displayDate}"), category, title (כותרת ראשית ניטרלית ועניינית), gapScore (מספר 50-96), gapLabel ("פער גבוה מאוד" או "פער גבוה")
-   - gapFactors: בדיוק 3 גורמים המסבירים את אחוז הפער (title, score, detail)
-   - agreedFacts: מערך של 3-4 עובדות יבשות ומוסכמות ללא פרשנות
-   - disputedFacts: מה באמת שנוי במחלוקת עובדתית
-   - rightFeed (הפיד של אבי - ימין): { outletsSummary, summary, blindspot, pain, quotes }
-   - leftFeed (הפיד של נועה - מרכז-שמאל): { outletsSummary, summary, blindspot, pain, quotes }
-   - harediFeed (הפיד של חני - הזווית החרדית): { outletsSummary, summary, blindspot, pain, quotes }
-   - arabFeed (הפיד של ראמי - הזווית הערבית-ישראלית): { outletsSummary, summary, blindspot, pain, quotes }
-   - worldFeed (הפיד של קלרה מפריז - מבט מאירופה): **תנאי מחייב** — בדוק אם הנושא של האשכול סוקר בפועל בתוך worldArticles. אם כן, הפק אובייקט worldFeed הכולל את הזווית האירופית מבחוץ (outletsSummary, summary, blindspot, pain) ומערך quotes המתורגמים לעברית מתוך הכתבות המתאימות ב-worldArticles (תוך ציון אופי העיתון ב-stanceTag, למשל שידור ציבורי צרפתי / שמאל ליברלי אירופי / מרכז-ימין כלכלי). **אם האירוע פנים-ישראלי ולא הופיע ב-worldArticles — החזר worldFeed: null כדי שהכפתור של קלרה לא יוצג בכתבה זו.**
-   - בכל מערך quotes, כל פריט חייב להיות בדיוק במבנה: { "outlet": "שם כלי התקשורת", "stanceTag": "תגית קצרה על זווית המסגור", "headline": "כותרת הידיעה", "quote": "מובאה קצרה מהתקציר (שימוש הוגן)", "url": "כתובת ה-URL המקורית מהנתונים" }
-   - commonGround: פסקה מאזנת המחברת את התמונות מתוך שאיפה לברור את האמת ביחד ("סביב שולחן השבת")
-   - shabbatQuestion: שאלה אחת חדה, מעשית והוגנת לשולחן השבת שעוזרת לכולם לחשוב מה הדבר הנכון לעשות במקום להאשים.
+  // Strip stray Latin/Cyrillic characters embedded directly inside a Hebrew word (e.g. "לwא" -> "לא")
+  let prev;
+  do {
+    prev = text;
+    text = text.replace(/([\u0590-\u05FF]+)[A-Za-z\u0400-\u04FF]+([\u0590-\u05FF]+)/g, '$1$2');
+  } while (text !== prev);
 
-נתוני 3 האשכולות החיים מישראל:
-${JSON.stringify(topClusters, null, 2)}
+  // Strip single lowercase stray Latin char glued directly to a 2+ letter Hebrew word without hyphen
+  text = text
+    .replace(/(^|\s)[a-z]([\u0590-\u05FF]{2,})/g, '$1$2')
+    .replace(/([\u0590-\u05FF]{2,})[a-z](?=\s|[.,;:!?״"')\]]|$)/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
 
-כתבות היום מהעיתונות האירופית על ישראל (worldArticles):
-${JSON.stringify((worldArticles || []).slice(0, 15), null, 2)}
+  return text;
+}
 
-החזר JSON תקין בלבד במבנה: { "stories": [ ...3 כתבות... ] }`;
+function sanitizeFeedDeterministically(feed) {
+  if (!feed || typeof feed !== 'object') return null;
+  const quotes = Array.isArray(feed.quotes)
+    ? feed.quotes.map((q) => {
+        const outlet = cleanHebrewEditorialText(q?.outlet);
+        const headline = cleanHebrewEditorialText(q?.headline);
+        let quote = cleanHebrewEditorialText(q?.quote);
+        if (outlet && quote.endsWith(` ${outlet}`) && quote.length > outlet.length + 12) {
+          quote = quote.slice(0, -outlet.length).trim().replace(/[-–—·]+$/, '').trim();
+        }
+        return {
+          ...q,
+          outlet,
+          stanceTag: cleanHebrewEditorialText(q?.stanceTag),
+          headline,
+          quote,
+          url: typeof q?.url === 'string' ? q.url.trim() : ''
+        };
+      })
+    : [];
 
-  const candidateModels = [
+  return {
+    ...feed,
+    outletsSummary: cleanHebrewEditorialText(feed.outletsSummary),
+    summary: cleanHebrewEditorialText(feed.summary),
+    blindspot: cleanHebrewEditorialText(feed.blindspot),
+    pain: cleanHebrewEditorialText(feed.pain),
+    quotes
+  };
+}
+
+function sanitizeStoriesDeterministically(stories) {
+  let deterministicFixes = 0;
+  const checkField = (val) => {
+    const before = String(val ?? '').trim();
+    const after = cleanHebrewEditorialText(before);
+    if (before !== after) deterministicFixes += 1;
+    return after;
+  };
+
+  const cleanedStories = (stories || []).map((s) => {
+    const gapScore = Math.min(100, Math.max(0, Number(s.gapScore) || 76));
+    const rawFactors = Array.isArray(s.gapFactors) ? s.gapFactors.slice(0, 3) : [];
+    const factorSum = rawFactors.reduce((acc, f) => acc + (Number(f?.score) || 0), 0);
+    const isSplitSum =
+      rawFactors.length === 3 &&
+      rawFactors.every((f) => (Number(f?.score) || 0) <= 45) &&
+      Math.abs(factorSum - gapScore) <= 6;
+
+    const gapFactors = rawFactors.map((f) => {
+      let sc = Number(f?.score) || gapScore;
+      if (isSplitSum) sc = Math.round(sc * 2.7);
+      return {
+        title: checkField(f?.title),
+        score: Math.min(99, Math.max(35, sc)),
+        detail: checkField(f?.detail)
+      };
+    });
+
+    return {
+      ...s,
+      editionDate: checkField(s.editionDate),
+      category: checkField(s.category),
+      title: checkField(s.title),
+      gapScore,
+      gapLabel: checkField(s.gapLabel),
+      gapFactors,
+      agreedFacts: (Array.isArray(s.agreedFacts) ? s.agreedFacts : []).map(checkField).filter(Boolean),
+      disputedFacts: checkField(s.disputedFacts),
+      rightFeed: sanitizeFeedDeterministically(s.rightFeed),
+      leftFeed: sanitizeFeedDeterministically(s.leftFeed),
+      harediFeed: s.harediFeed ? sanitizeFeedDeterministically(s.harediFeed) : null,
+      arabFeed: s.arabFeed ? sanitizeFeedDeterministically(s.arabFeed) : null,
+      worldFeed: s.worldFeed ? sanitizeFeedDeterministically(s.worldFeed) : null,
+      commonGround: checkField(s.commonGround),
+      shabbatQuestion: checkField(s.shabbatQuestion)
+    };
+  });
+
+  console.log(
+    `[Marah Kfula Proofreader Gate] Deterministic orthography check complete (${deterministicFixes} raw character/entity cleanups applied).`
+  );
+  return cleanedStories;
+}
+
+async function resolveRankedGeminiModels(apiKey) {
+  const preferredFull = [
     process.env.GEMINI_MODEL,
-    'gemini-3.5-flash-lite',
     'gemini-3.5-flash',
-    'gemini-3-flash-preview'
+    'gemini-3-flash-preview',
+    'gemini-3-flash'
   ].filter(Boolean);
+  const discoveredFull = [];
+  const discoveredLite = [];
 
   try {
     const listRes = await fetch(
@@ -214,21 +311,37 @@ ${JSON.stringify((worldArticles || []).slice(0, 15), null, 2)}
     );
     if (listRes.ok) {
       const listJson = await listRes.json();
-      const dynamicFlash = (listJson.models || [])
+      const eligible = (listJson.models || [])
         .filter(
           (m) =>
             Array.isArray(m.supportedGenerationMethods) &&
             m.supportedGenerationMethods.includes('generateContent') &&
-            /^models\/gemini-[345].*flash/i.test(m.name || '') &&
-            !/tts|image|audio|live|embedding/i.test(m.name || '')
+            /^models\/gemini-[345]/i.test(m.name || '') &&
+            !/tts|image|audio|live|embedding|robotics|computer-use/i.test(m.name || '')
         )
         .map((m) => m.name.replace(/^models\//, ''));
-      for (const dm of dynamicFlash) {
-        if (!candidateModels.includes(dm)) candidateModels.push(dm);
+
+      for (const id of eligible) {
+        if (/lite/i.test(id)) {
+          discoveredLite.push(id);
+        } else if (/flash/i.test(id)) {
+          discoveredFull.unshift(id);
+        } else {
+          discoveredFull.push(id);
+        }
       }
     }
   } catch (_) {}
 
+  const merged = [];
+  for (const m of [...preferredFull, ...discoveredFull, 'gemini-3.5-flash-lite', ...discoveredLite]) {
+    if (m && !merged.includes(m)) merged.push(m);
+  }
+  console.log(`[Marah Kfula] Ranked candidate Gemini models: ${merged.join(', ')}`);
+  return merged;
+}
+
+async function callGeminiJsonWithFallback(prompt, candidateModels, apiKey, temperature = 0.2) {
   let lastErr = null;
   for (const modelId of candidateModels) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
@@ -241,7 +354,7 @@ ${JSON.stringify((worldArticles || []).slice(0, 15), null, 2)}
       body: JSON.stringify({
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         generationConfig: {
-          temperature: 0.25,
+          temperature,
           maxOutputTokens: 16384,
           responseMimeType: 'application/json'
         }
@@ -250,7 +363,7 @@ ${JSON.stringify((worldArticles || []).slice(0, 15), null, 2)}
 
     if (!res.ok) {
       const txt = await res.text();
-      lastErr = new Error(`Gemini model ${modelId} returned ${res.status}: ${txt.slice(0, 260)}`);
+      lastErr = new Error(`Gemini model ${modelId} returned ${res.status}: ${txt.slice(0, 240)}`);
       if (res.status === 404 || res.status === 400 || res.status === 429 || res.status === 503) {
         console.warn(`[Marah Kfula] ${lastErr.message} — trying next available model...`);
         continue;
@@ -261,16 +374,124 @@ ${JSON.stringify((worldArticles || []).slice(0, 15), null, 2)}
     const payload = await res.json();
     const rawText = payload?.candidates?.[0]?.content?.parts?.[0]?.text || '';
     const cleaned = rawText.replace(/^```json\s*/i, '').replace(/\s*```$/i, '').trim();
-    const parsed = JSON.parse(cleaned);
-    if (!parsed || !Array.isArray(parsed.stories) || parsed.stories.length === 0) {
-      lastErr = new Error(`Gemini model ${modelId} response did not include valid stories array`);
-      continue;
+    try {
+      const parsed = JSON.parse(cleaned);
+      return { parsed, modelId };
+    } catch (parseErr) {
+      lastErr = new Error(`Gemini model ${modelId} returned malformed JSON: ${parseErr.message}`);
+      console.warn(`[Marah Kfula] ${lastErr.message} — trying next available model...`);
     }
-    console.log(`[Marah Kfula] Successfully synthesized 3 stories with model: ${modelId}`);
-    return parsed.stories.slice(0, 3);
+  }
+  throw lastErr || new Error('No compatible Gemini model succeeded');
+}
+
+async function synthesizeWithGemini(topClusters, worldArticles, editionDay, candidateModels, apiKey) {
+  const displayDate = `מהדורת סוף היום · ${formatHebrewDisplayDate(editionDay)}`;
+  const prompt = `אתה העורך הראשי של "מראה כפולה" — יומון ישראלי עצמאי ומאוזן בסגנון עיתון דפוס קלאסי המגשר בין המחנות בישראל.
+לפניך 3 אשכולות החדשות המהותיים ביותר של היום (${editionDay}) מכלי התקשורת בישראל, ולצדם רשימת הכתבות על ישראל שפורסמו היום בעיתונות האירופית והבינלאומית (worldArticles).
+
+כללים מחייבים:
+1. כתוב בעברית עיתונאית תקנית, מדויקת ורהוטה ללא שגיאות כתיב, ללא אותיות באנגלית בתוך מילים בעברית, ללא סלנג, ללא אימוג'ים וללא זלזול באף צד.
+2. בכל מערך quotes חובה להשתמש אך ורק בכתובות URL, שמות ערוצים וכותרות אמיתיים מתוך הנתונים שסופקו לך — אל תמציא קישורים לעולם.
+3. עבור כל אחד מ-3 האשכולות הפק אובייקט כתבה מלא הכולל:
+   - editionDate ("${displayDate}"), category, title (כותרת ראשית ניטרלית ועניינית), gapScore (מספר 50-96), gapLabel ("פער גבוה מאוד" או "פער גבוה")
+   - gapFactors: בדיוק 3 גורמים המסבירים את אחוז הפער (title, score, detail) — שים לב: כל score הוא אחוז עצמאי בסולם 45 עד 98 (לא שלושה מספרים קטנים שמסתכמים ל-gapScore).
+   - agreedFacts: מערך של 3-4 עובדות יבשות ומוסכמות ללא פרשנות
+   - disputedFacts: מה באמת שנוי במחלוקת עובדתית
+   - rightFeed (הפיד של אבי - ימין, לשון זכר): { outletsSummary, summary, blindspot, pain, quotes }
+   - leftFeed (הפיד של נועה - מרכז-שמאל, לשון נקבה): { outletsSummary, summary, blindspot, pain, quotes }
+   - harediFeed (הפיד של חני - הזווית החרדית, לשון נקבה): { outletsSummary, summary, blindspot, pain, quotes }
+   - arabFeed (הפיד של ראמי - הזווית הערבית-ישראלית, לשון זכר): { outletsSummary, summary, blindspot, pain, quotes }
+   - worldFeed (הפיד של קלרה מפריז - מבט מאירופה, לשון נקבה): **תנאי מחייב** — בדוק אם הנושא של האשכול סוקר בפועל בתוך worldArticles. אם כן, הפק אובייקט worldFeed הכולל את הזווית האירופית מבחוץ (outletsSummary, summary, blindspot, pain) ומערך quotes המתורגמים לעברית מתוך הכתבות המתאימות ב-worldArticles (תוך ציון אופי העיתון ב-stanceTag, למשל שידור ציבורי צרפתי / שמאל ליברלי אירופי / מרכז-ימין כלכלי). **אם האירוע פנים-ישראלי ולא הופיע ב-worldArticles — החזר worldFeed: null כדי שהכפתור של קלרה לא יוצג בכתבה זו.**
+   - בכל מערך quotes, כל פריט חייב להיות בדיוק במבנה: { "outlet": "שם כלי התקשורת", "stanceTag": "תגית קצרה על זווית המסגור", "headline": "כותרת הידיעה", "quote": "מובאה קצרה ונקייה מהתקציר ללא קודי HTML", "url": "כתובת ה-URL המקורית מהנתונים" }
+   - commonGround: פסקה מאזנת המחברת את התמונות מתוך שאיפה לברור את האמת ביחד ("סביב שולחן השבת")
+   - shabbatQuestion: שאלה אחת חדה, מעשית והוגנת לשולחן השבת שעוזרת לכולם לחשוב מה הדבר הנכון לעשות במקום להאשים.
+
+נתוני 3 האשכולות החיים מישראל:
+${JSON.stringify(topClusters, null, 2)}
+
+כתבות היום מהעיתונות האירופית על ישראל (worldArticles):
+${JSON.stringify((worldArticles || []).slice(0, 15), null, 2)}
+
+החזר JSON תקין בלבד במבנה: { "stories": [ ...3 כתבות... ] }`;
+
+  const { parsed, modelId } = await callGeminiJsonWithFallback(prompt, candidateModels, apiKey, 0.25);
+  if (!parsed || !Array.isArray(parsed.stories) || parsed.stories.length === 0) {
+    throw new Error(`Gemini model ${modelId} response did not include valid stories array`);
+  }
+  console.log(`[Marah Kfula] Pass 1 (Editorial Synthesis) completed with model: ${modelId}`);
+  return parsed.stories.slice(0, 3);
+}
+
+async function proofreadStoriesWithGemini(rawStories, candidateModels, apiKey) {
+  // Replace long URLs with immutable tokens (__URL_0__, __URL_1__, ...) so the proofreader
+  // focuses 100% on Hebrew orthography/grammar and can never alter a single URL.
+  const urlVault = [];
+  const feedKeys = ['rightFeed', 'leftFeed', 'harediFeed', 'arabFeed', 'worldFeed'];
+  const tokenizedStories = JSON.parse(JSON.stringify(rawStories));
+
+  for (const story of tokenizedStories) {
+    for (const fk of feedKeys) {
+      const feed = story && story[fk];
+      if (feed && Array.isArray(feed.quotes)) {
+        for (const q of feed.quotes) {
+          if (q && typeof q.url === 'string' && q.url) {
+            const token = `__URL_${urlVault.length}__`;
+            urlVault.push(q.url);
+            q.url = token;
+          }
+        }
+      }
+    }
   }
 
-  throw lastErr || new Error('No compatible Gemini model succeeded');
+  const proofPrompt = `אתה עורך הלשון והמגיה הראשי של עיתון הדפוס היומי "מראה כפולה".
+תפקידך הבלעדי הוא לבצע הגהה קפדנית ועריכת לשון על גיליון הערב (3 כתבות בפורמט JSON) לפני ירידה לדפוס.
+
+בצע בדיקה מילה-במילה על כל הטקסטים בכל השדות ותקן כל פגם:
+1. אותיות זרות ושגיאות הקלדה: אתר ותקן מיד כל אות באנגלית או תו זר שהשתרבבו בטעות לתוך מילה בעברית (לדוגמה: "לwא" -> "ללא" או "לא" לפי ההקשר), קודי HTML כמו "&nbsp;", או רווחים/מרכאות שבורים. (שמות לגיטימיים באנגלית כמו Ynet, JDN, France 24 או מזהי __URL_N__ יש להשאיר כפי שהם).
+2. שגיאות כתיב ומילים משובשות: תקן מילים לא קיימות או הטיות שגויות (למשל "להסכימים" -> "להסכים"), ומילים חסרות פשר שנבחרו בטעות בהקשר המשפט (למשל "בבצורת הגנה עצמית" -> "בהגנה עצמית", "שני ערכים יסוד" -> "שני ערכי יסוד").
+3. דקדוק, מין ומספר: תקן שגיאות התאמת מין ומספר בעברית (למשל "כוחו של מנהיגות חזקה" -> "כוחה של מנהיגות חזקה") וכפילויות מסורבלות (למשל "מדווחים בדיווחים ענייניים" -> "מדווחים באופן ענייני"). ודא התאמת מין הדמויות (אבי וראמי בלשון זכר; נועה, חני וקלרה בלשון נקבה).
+4. שמירה מוחלטת על המבנה והעובדות: אל תשנה את מבנה ה-JSON, אל תמחק שדות או ציטוטים, אל תשנה אף מזהה __URL_N__, ואל תטה את האיזון העיתונאי. ודא שכל score בתוך gapFactors הוא מספר בין 45 ל-98.
+
+הגיליון להגהה:
+${JSON.stringify({ stories: tokenizedStories }, null, 2)}
+
+החזר JSON תקין בלבד באותו מבנה בדיוק: { "stories": [ ...3 הכתבות לאחר הגהה קפדנית... ] }`;
+
+  const { parsed, modelId } = await callGeminiJsonWithFallback(
+    proofPrompt,
+    candidateModels,
+    apiKey,
+    0.1
+  );
+
+  if (!parsed || !Array.isArray(parsed.stories) || parsed.stories.length !== tokenizedStories.length) {
+    throw new Error('Proofreader returned unexpected stories count');
+  }
+
+  // Restore exact original URLs from vault
+  for (let sIdx = 0; sIdx < parsed.stories.length; sIdx += 1) {
+    const story = parsed.stories[sIdx];
+    const origStory = rawStories[sIdx];
+    for (const fk of feedKeys) {
+      const feed = story && story[fk];
+      const origFeed = origStory && origStory[fk];
+      if (feed && Array.isArray(feed.quotes)) {
+        feed.quotes.forEach((q, qIdx) => {
+          const match = typeof q?.url === 'string' && /^__URL_(\d+)__$/.exec(q.url.trim());
+          if (match && urlVault[Number(match[1])]) {
+            q.url = urlVault[Number(match[1])];
+          } else if (origFeed?.quotes?.[qIdx]?.url) {
+            q.url = origFeed.quotes[qIdx].url;
+          }
+        });
+      }
+    }
+  }
+
+  console.log(`[Marah Kfula] Pass 2 (Hebrew Copy-Editing & Proofreading) completed with model: ${modelId}`);
+  return parsed.stories;
 }
 
 async function acquirePublishBearerToken() {
@@ -321,14 +542,27 @@ async function main() {
   let stories;
 
   if (process.env.GEMINI_API_KEY) {
+    const apiKey = process.env.GEMINI_API_KEY.trim();
     try {
-      console.log('[Marah Kfula] Synthesizing 3 Dual Mirror stories with Gemini 2.5 Flash...');
+      const candidateModels = await resolveRankedGeminiModels(apiKey);
+      console.log('[Marah Kfula] Pass 1: Synthesizing 3 Dual Mirror stories...');
       stories = await synthesizeWithGemini(
         topThree,
         scan.worldArticles || [],
         editionDay,
-        process.env.GEMINI_API_KEY.trim()
+        candidateModels,
+        apiKey
       );
+
+      try {
+        console.log('[Marah Kfula] Pass 2: Running dedicated Hebrew newspaper proofreading pass...');
+        stories = await proofreadStoriesWithGemini(stories, candidateModels, apiKey);
+      } catch (proofErr) {
+        console.warn(
+          '[Marah Kfula] AI proofreading pass warning (continuing with deterministic sanitizer):',
+          proofErr.message
+        );
+      }
     } catch (geminiErr) {
       console.warn(
         '[Marah Kfula] Gemini synthesis failed, falling back to structured RSS cluster builder:',
@@ -342,6 +576,8 @@ async function main() {
     );
     stories = buildFallbackStoriesFromClusters(topThree, editionDay);
   }
+
+  stories = sanitizeStoriesDeterministically(stories);
 
   if (dryRun) {
     console.log('[Marah Kfula] Dry-run complete. Generated stories:', stories.map((s) => s.title));

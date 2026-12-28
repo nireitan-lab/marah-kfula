@@ -292,37 +292,81 @@ async function authorizeCronOrEditor(req) {
   return { actor: `editor:${decoded.email}` };
 }
 
+function cleanHebrewEditorialText(raw) {
+  if (raw == null) return '';
+  let text = String(raw)
+    .replace(/&nbsp;|&#160;/gi, ' ')
+    .replace(/&quot;|&#34;|&ldquo;|&rdquo;/gi, '"')
+    .replace(/&#0*39;|&apos;|&lsquo;|&rsquo;/gi, "'")
+    .replace(/&ndash;|&#8211;/gi, '–')
+    .replace(/&mdash;|&#8212;/gi, '—')
+    .replace(/&hellip;|&#8230;/gi, '…')
+    .replace(/&#(\d+);/g, (_, code) => {
+      const n = Number(code);
+      return n >= 32 && n <= 0x10ffff ? String.fromCodePoint(n) : ' ';
+    })
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => {
+      const n = parseInt(hex, 16);
+      return n >= 32 && n <= 0x10ffff ? String.fromCodePoint(n) : ' ';
+    })
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/\*\*+/g, '');
+
+  // Strip stray Latin/Cyrillic characters embedded directly inside a Hebrew word (e.g. "לwא" -> "לא")
+  let prev;
+  do {
+    prev = text;
+    text = text.replace(/([\u0590-\u05FF]+)[A-Za-z\u0400-\u04FF]+([\u0590-\u05FF]+)/g, '$1$2');
+  } while (text !== prev);
+
+  // Strip single lowercase stray Latin char glued directly to a 2+ letter Hebrew word without hyphen
+  text = text
+    .replace(/(^|\s)[a-z]([\u0590-\u05FF]{2,})/g, '$1$2')
+    .replace(/([\u0590-\u05FF]{2,})[a-z](?=\s|[.,;:!?״"')\]]|$)/g, '$1')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return text;
+}
+
 function sanitizeFeedBlock(rawFeed, defaultOutlets) {
   if (!rawFeed || typeof rawFeed !== 'object') return null;
-  const summary = String(rawFeed.summary || '').trim().slice(0, 1500);
+  const summary = cleanHebrewEditorialText(rawFeed.summary).slice(0, 1500);
   if (!summary) return null;
   const rawQuotes = Array.isArray(rawFeed.quotes) ? rawFeed.quotes : [];
   const quotes = rawQuotes
     .slice(0, 4)
-    .map((q) => ({
-      outlet: String(q?.outlet || '').trim().slice(0, 80),
-      stanceTag: String(q?.stanceTag || '').trim().slice(0, 90),
-      headline: String(q?.headline || '').trim().slice(0, 240),
-      quote: String(q?.quote || '').trim().slice(0, 650),
-      url:
-        typeof q?.url === 'string' && /^https?:\/\//i.test(q.url.trim())
-          ? q.url.trim().slice(0, 500)
-          : ''
-    }))
+    .map((q) => {
+      const outlet = cleanHebrewEditorialText(q?.outlet).slice(0, 80);
+      const headline = cleanHebrewEditorialText(q?.headline).slice(0, 240);
+      let quote = cleanHebrewEditorialText(q?.quote).slice(0, 650);
+      if (outlet && quote.endsWith(` ${outlet}`) && quote.length > outlet.length + 12) {
+        quote = quote.slice(0, -outlet.length).trim().replace(/[-–—·]+$/, '').trim();
+      }
+      return {
+        outlet,
+        stanceTag: cleanHebrewEditorialText(q?.stanceTag).slice(0, 90),
+        headline,
+        quote,
+        url:
+          typeof q?.url === 'string' && /^https?:\/\//i.test(q.url.trim())
+            ? q.url.trim().slice(0, 500)
+            : ''
+      };
+    })
     .filter((q) => q.outlet && q.headline);
 
   return {
-    outletsSummary:
-      String(
-        rawFeed.outletsSummary ||
-          quotes.map((q) => q.outlet).filter(Boolean).join(', ') ||
-          defaultOutlets
-      )
-        .trim()
-        .slice(0, 140),
+    outletsSummary: cleanHebrewEditorialText(
+      rawFeed.outletsSummary ||
+        quotes.map((q) => q.outlet).filter(Boolean).join(', ') ||
+        defaultOutlets
+    ).slice(0, 140),
     summary,
-    blindspot: String(rawFeed.blindspot || '').trim().slice(0, 1000),
-    pain: String(rawFeed.pain || '').trim().slice(0, 1000),
+    blindspot: cleanHebrewEditorialText(rawFeed.blindspot).slice(0, 1000),
+    pain: cleanHebrewEditorialText(rawFeed.pain).slice(0, 1000),
     quotes
   };
 }
@@ -606,26 +650,37 @@ app.post('/api/cron/publish-edition', async (req, res) => {
     rawStories.slice(0, 3).forEach((item, idx) => {
       const gapScore = Math.min(100, Math.max(0, Number(item.gapScore) || 76));
       const gapLabel =
-        String(item.gapLabel || '').trim().slice(0, 60) ||
+        cleanHebrewEditorialText(item.gapLabel).slice(0, 60) ||
         (gapScore >= 85 ? 'פער גבוה מאוד' : gapScore >= 65 ? 'פער גבוה' : 'פער בינוני');
 
       const agreedFacts = (Array.isArray(item.agreedFacts) ? item.agreedFacts : [])
-        .map((f) => String(f || '').trim().slice(0, 650))
+        .map((f) => cleanHebrewEditorialText(f).slice(0, 650))
         .filter(Boolean)
         .slice(0, 5);
 
-      const gapFactors = (Array.isArray(item.gapFactors) ? item.gapFactors : [])
-        .slice(0, 3)
-        .map((f) => ({
-          title: String(f?.title || '').trim().slice(0, 90),
-          score: Math.min(100, Math.max(0, Number(f?.score) || gapScore)),
-          detail: String(f?.detail || '').trim().slice(0, 420)
-        }))
+      const rawFactors = (Array.isArray(item.gapFactors) ? item.gapFactors : []).slice(0, 3);
+      const factorSum = rawFactors.reduce((acc, f) => acc + (Number(f?.score) || 0), 0);
+      const isSplitSum =
+        rawFactors.length === 3 &&
+        rawFactors.every((f) => (Number(f?.score) || 0) <= 45) &&
+        Math.abs(factorSum - gapScore) <= 6;
+
+      const gapFactors = rawFactors
+        .map((f) => {
+          let sc = Number(f?.score) || gapScore;
+          if (isSplitSum) sc = Math.round(sc * 2.7);
+          return {
+            title: cleanHebrewEditorialText(f?.title).slice(0, 90),
+            score: Math.min(99, Math.max(35, sc)),
+            detail: cleanHebrewEditorialText(f?.detail).slice(0, 420)
+          };
+        })
         .filter((f) => f.title && f.detail);
 
       const rightFeed = sanitizeFeedBlock(item.rightFeed, 'ערוצי ימין');
       const leftFeed = sanitizeFeedBlock(item.leftFeed, 'ערוצי מרכז-שמאל');
-      if (!item.title || !agreedFacts.length || !rightFeed || !leftFeed) {
+      const cleanTitle = cleanHebrewEditorialText(item.title).slice(0, 240);
+      if (!cleanTitle || !agreedFacts.length || !rightFeed || !leftFeed) {
         throw new Error(`Invalid story payload at index ${idx}`);
       }
 
@@ -638,12 +693,12 @@ app.post('/api/cron/publish-edition', async (req, res) => {
         status: 'published',
         order: idx + 1,
         editionDay,
-        editionHebrewDay,
-        editionDate: String(item.editionDate || formatHebrewGregorianDate(editionDay))
-          .trim()
-          .slice(0, 80),
-        category: String(item.category || 'אקטואליה').trim().slice(0, 80),
-        title: String(item.title).trim().slice(0, 240),
+        editionHebrewDay: cleanHebrewEditorialText(editionHebrewDay) || editionHebrewDay,
+        editionDate: cleanHebrewEditorialText(
+          item.editionDate || formatHebrewGregorianDate(editionDay)
+        ).slice(0, 80),
+        category: cleanHebrewEditorialText(item.category || 'אקטואליה').slice(0, 80),
+        title: cleanTitle,
         gapScore,
         gapLabel,
         gapFactors: gapFactors.length
@@ -666,14 +721,14 @@ app.post('/api/cron/publish-edition', async (req, res) => {
               }
             ],
         agreedFacts,
-        disputedFacts: String(item.disputedFacts || '').trim().slice(0, 1200),
+        disputedFacts: cleanHebrewEditorialText(item.disputedFacts).slice(0, 1200),
         rightFeed,
         leftFeed,
         ...(harediFeed ? { harediFeed } : {}),
         ...(arabFeed ? { arabFeed } : {}),
         ...(worldFeed ? { worldFeed } : {}),
-        commonGround: String(item.commonGround || '').trim().slice(0, 1200),
-        shabbatQuestion: String(item.shabbatQuestion || '').trim().slice(0, 600),
+        commonGround: cleanHebrewEditorialText(item.commonGround).slice(0, 1200),
+        shabbatQuestion: cleanHebrewEditorialText(item.shabbatQuestion).slice(0, 600),
         publishedBy: authResult.actor,
         createdAt: now,
         updatedAt: now
