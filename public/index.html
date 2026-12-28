@@ -31,11 +31,15 @@
       <div class="top-utility-bar">
         <span class="utility-motto">יומון עצמאי · לראות את המורכבות בעיניים מפוקחות</span>
         <nav class="utility-nav" aria-label="ניווט מערכת">
+          <a href="/about" id="nav-about-link" class="utility-about-link">
+            אודות הפרוייקט
+          </a>
+          <span id="about-pwa-dot" class="rule-dot hidden">·</span>
           <button id="install-pwa-btn" type="button" class="pwa-install-btn hidden">
             ↓ התקן כאפליקציה
           </button>
           <span id="editor-utility-controls" class="utility-editor-group hidden">
-            <span id="install-pwa-dot" class="rule-dot hidden">·</span>
+            <span class="rule-dot">·</span>
             <button id="toggle-view-btn" type="button" class="text-action-btn">
               מדור עריכה (טייס משנה)
             </button>
@@ -155,6 +159,104 @@
         <div id="stories-container" class="broadsheet-articles">
           <div class="loading-notice" id="initial-loading">מסדר את גיליון הדפוס של היום...</div>
         </div>
+      </section>
+
+      <!-- ABOUT PROJECT VIEW: EDITORIAL MANIFESTO & DOCUMENTARY VIDEO -->
+      <section id="about-view" class="about-manifesto-page hidden" aria-label="אודות הפרוייקט">
+        <div class="about-top-return-bar">
+          <div class="rubric-kicker" style="margin-bottom:0">אודות הפרוייקט · הסיפור שמאחורי היומון</div>
+          <button type="button" class="print-btn print-btn-sm" data-return-edition="1">
+            ← חזרה לגיליון היומי
+          </button>
+        </div>
+
+        <header class="about-hero-header">
+          <h2 class="about-main-headline">לא אחדות מזויפת — אלא התקרבות משותפת אל האמת</h2>
+          <p class="about-standfirst">
+            למה שיחה בין אנשים מסקטורים שונים בישראל מרגישה היום כמו מפגש בין שתי פלנטות נפרדות — ואיך פרספקטיבה רחבה על החדשות מאפשרת לעבור מניתוק ובוז לשיחה אמיתית.
+          </p>
+        </header>
+
+        <figure class="about-video-figure">
+          <div class="about-video-frame">
+            <video
+              id="about-manifesto-video"
+              class="about-video-player"
+              controls
+              playsinline
+              preload="metadata"
+              poster="/images/about-video-poster.jpg"
+            >
+              <source src="/video/about-marah-kfula.mp4" type="video/mp4" />
+              הדפדפן שלך אינו תומך בניגון וידאו מוטמע.
+            </video>
+          </div>
+          <figcaption class="about-video-caption">
+            <span><strong>סרטון ההמחשה (0:45):</strong> משני אקוסיסטמים סגורים ובוז הדדי — אל בירור האמת ביחד סביב אותו שולחן.</span>
+            <span class="small-meta">כולל פסקול מקורי · מומלץ להפעיל שמע</span>
+          </figcaption>
+        </figure>
+
+        <article class="about-essay-body">
+          <div class="about-essay-columns">
+            <div class="about-essay-col">
+              <h3 class="about-subhead">א. לא רק המטרות שונות — כל המציאות נראית אחרת</h3>
+              <p class="about-paragraph about-dropcap">
+                כאשר מדברים היום עם אנשים מסקטורים שונים באוכלוסייה הישראלית, מתגלה תופעה עמוקה ומטרידה: נראה שכל אחד רואה את המציאות לגמרי אחרת. לא רק המטרות הפוליטיות או הכיוון הרצוי למדינה שונים — אלא עצם התפיסה של מה בכלל קורה כאן ברגע זה.
+              </p>
+              <p class="about-paragraph">
+                חלק עצום מהפער הזה נוצר ומוזן בסופו של דבר דרך התקשורת והרשתות: כל אחד מאיתנו חי בתוך אקוסיסטם סגור משלו, שנחשף יום-יום לעובדות אחרות, לכותרות אחרות ולמסגור הפוך של אותם אירועים בדיוק. וכך, בכל פעם שאנחנו נפגשים עם מישהו מהצד השני, השיחה מתמלאת מיד בבוז ובחוסר הקשבה — וכל צד משוכנע שהצד השני הוא במקרה הטוב ״תינוק שנשבה״ שעבר שטיפת מוח, ובמקרה הרע רשע מרושע שרוצה להרוס את המדינה.
+              </p>
+            </div>
+
+            <div class="about-essay-col">
+              <h3 class="about-subhead">ב. לראות גם את הצדק של השני — וגם את הדבשת שלנו</h3>
+              <p class="about-paragraph">
+                המטרה של ״מראה כפולה״ היא לא ליצור אחדות מלאכותית או אמפתיה — אלה יכולות להיווצר מאליהן כתופעת לוואי — אלא <strong>להתקרב לאמת ביחד</strong>. אי אפשר לברר את האמת כשכל אחד מתבונן על אותה המציאות מכיוון אחד בלבד. הרי ברור שכל צד רואה דברים מסוימים בצורה חדה ונכונה, ובאותה מידה לכל צד יש את הדבשת שלו שהוא לא מוכן לראות, שטחים מתים ופגמים בראיית המציאות.
+              </p>
+              <p class="about-paragraph">
+                הפרויקט הזה נועד לתת לכולנו פרספקטיבה רחבה ומפוקחת יותר על אירועים חדשותיים, וכך לעבור מניתוק ובוז — לשיחה אמיתית: שיחה שבאה לברור את האמת ביחד, ולהבין איך יוצרים פה מדינה לתפארת, גם אם לא תמיד מסכימים על הכל.
+              </p>
+            </div>
+          </div>
+
+          <blockquote class="about-pullquote">
+            ״המטרה של הפרויקט היא לא ליצור אחדות או אמפתיה — אלה יכולות להיווצר כתופעת לוואי — אלא להתקרב לאמת ביחד.״
+          </blockquote>
+
+          <div class="about-method-box">
+            <div class="section-overline">
+              <h3>איך זה עובד בפועל בכל גיליון יומי?</h3>
+              <span class="small-meta">3 הכתבות המהותיות של היום · מונחות במבנה קבוע וברור</span>
+            </div>
+            <div class="about-method-grid">
+              <div class="about-method-card">
+                <div class="rubric-kicker">שלב ראשון</div>
+                <h4>הדיווח העובדתי המוסכם</h4>
+                <p>לפני הפרשנויות והמחנאות — מהן העובדות היבשות והמתועדות שמופיעות בכל כלי התקשורת, ומה באמת שנוי עדיין במחלוקת עובדתית.</p>
+              </div>
+              <div class="about-method-card">
+                <div class="rubric-kicker">שלב שני</div>
+                <h4>המראה הכפולה והדבשת</h4>
+                <p>השוואה פתוחה זה לצד זה של האופן שבו אבי (מימין) ונועה (ממרכז-שמאל) נחשפים לאירוע — כולל השטחים המתים שמוצנעים אצל כל צד, ציטוטים אמיתיים וקישורים למקור, ולצדם נקודות המבט של חני, ראמי וקלרה מפריז.</p>
+              </div>
+              <div class="about-method-card">
+                <div class="rubric-kicker">שלב שלישי</div>
+                <h4>השאלה לשולחן השבת</h4>
+                <p>במקום להתווכח מי אשם ומי צבוע — שאלה מעשית אחת שממקדת את הדיון בבירור המשותף: מהו הצעד הנכון וההוגן שצריך לעשות מכאן והלאה.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="about-bottom-cta">
+            <button type="button" class="print-btn print-btn-solid" data-return-edition="1">
+              ← קריאת הגיליון היומי
+            </button>
+            <button type="button" id="copy-about-link-btn" class="print-btn">
+              העתק קישור לדף אודות הפרוייקט
+            </button>
+          </div>
+        </article>
       </section>
 
       <!-- EDITOR CO-PILOT VIEW -->
@@ -297,7 +399,7 @@
 
     <footer class="broadsheet-colophon" aria-label="חותם המערכת והצהרת שימוש הוגן">
       <div class="colophon-inner">
-        <span><strong>מראה כפולה</strong> · הוצאה אזרחית עצמאית ללא מטרות רווח לגישור ולהורדת הקיטוב בשיח הישראלי</span>
+        <span><strong>מראה כפולה</strong> · הוצאה אזרחית עצמאית ללא מטרות רווח · <a href="/about" data-open-about="1" class="colophon-about-link">אודות הפרוייקט</a></span>
         <span>כל הציטוטים מובאים בקצרה ומקושרים ישירות לידיעות המקור</span>
       </div>
       <div class="colophon-legal-box">

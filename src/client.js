@@ -79,6 +79,13 @@ let expandedExtraPerspectives = new Map(); // storyId -> Set<'haredi' | 'arab' |
 let unsubDrafts = null;
 let unsubStories = null;
 
+function isAboutRoute(loc = window.location) {
+  const u = new URL(loc.href);
+  return u.pathname === '/about' || u.pathname === '/about/' || u.searchParams.get('page') === 'about';
+}
+
+let currentViewMode = isAboutRoute() ? 'about' : 'reader';
+
 function isEditorModeEnabled() {
   return new URL(window.location.href).searchParams.get('editor') === '1';
 }
@@ -245,7 +252,10 @@ function buildStoryPermalink(story) {
 }
 
 function syncBrowserUrl() {
+  if (currentViewMode === 'about') return;
   const url = new URL(window.location.href);
+  url.pathname = '/';
+  url.searchParams.delete('page');
   if (selectedEditionDay) {
     url.searchParams.set('day', selectedEditionDay);
   }
@@ -1280,21 +1290,85 @@ async function deleteActiveDraft() {
   }
 }
 
-function switchView(mode) {
-  const reader = document.getElementById('reader-view');
-  const editor = document.getElementById('editor-view');
-  const toggleBtn = document.getElementById('toggle-view-btn');
-  if (mode === 'editor') {
-    reader.classList.add('hidden');
-    editor.classList.remove('hidden');
-    toggleBtn.textContent = 'חזרה לגיליון הקוראים';
-    loadExistingClustersFromFirestore();
-  } else {
-    editor.classList.add('hidden');
-    reader.classList.remove('hidden');
-    toggleBtn.textContent = 'מדור עריכה (טייס משנה)';
+function pauseAboutVideo() {
+  const vid = document.getElementById('about-manifesto-video');
+  if (vid && typeof vid.pause === 'function' && !vid.paused) {
+    vid.pause();
   }
 }
+
+function switchView(mode, { updateHistory = true, scrollTop = false } = {}) {
+  const reader = document.getElementById('reader-view');
+  const about = document.getElementById('about-view');
+  const editor = document.getElementById('editor-view');
+  const toggleBtn = document.getElementById('toggle-view-btn');
+  const aboutNavLink = document.getElementById('nav-about-link');
+
+  if (mode !== 'about') {
+    pauseAboutVideo();
+  }
+
+  currentViewMode = mode;
+
+  if (mode === 'editor') {
+    reader?.classList.add('hidden');
+    about?.classList.add('hidden');
+    editor?.classList.remove('hidden');
+    if (toggleBtn) toggleBtn.textContent = 'חזרה לגיליון הקוראים';
+    if (aboutNavLink) {
+      aboutNavLink.textContent = 'אודות הפרוייקט';
+      aboutNavLink.classList.remove('is-active');
+    }
+    loadExistingClustersFromFirestore();
+  } else if (mode === 'about') {
+    reader?.classList.add('hidden');
+    editor?.classList.add('hidden');
+    about?.classList.remove('hidden');
+    if (toggleBtn) toggleBtn.textContent = 'מדור עריכה (טייס משנה)';
+    if (aboutNavLink) {
+      aboutNavLink.textContent = '← חזרה לגיליון היומי';
+      aboutNavLink.classList.add('is-active');
+    }
+    if (updateHistory) {
+      const url = new URL(window.location.href);
+      url.pathname = '/about';
+      url.searchParams.delete('day');
+      url.searchParams.delete('story');
+      url.searchParams.delete('page');
+      window.history.pushState({ view: 'about' }, '', url.toString());
+    }
+  } else {
+    editor?.classList.add('hidden');
+    about?.classList.add('hidden');
+    reader?.classList.remove('hidden');
+    if (toggleBtn) toggleBtn.textContent = 'מדור עריכה (טייס משנה)';
+    if (aboutNavLink) {
+      aboutNavLink.textContent = 'אודות הפרוייקט';
+      aboutNavLink.classList.remove('is-active');
+    }
+    if (updateHistory) {
+      const url = new URL(window.location.href);
+      url.pathname = '/';
+      url.searchParams.delete('page');
+      if (selectedEditionDay) url.searchParams.set('day', selectedEditionDay);
+      if (selectedStoryId) url.searchParams.set('story', selectedStoryId);
+      window.history.pushState({ view: 'reader' }, '', url.toString());
+    }
+  }
+
+  if (scrollTop) {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+}
+
+window.addEventListener('popstate', () => {
+  if (isAboutRoute()) {
+    switchView('about', { updateHistory: false });
+  } else {
+    switchView('reader', { updateHistory: false });
+    loadPublicStories();
+  }
+});
 
 onAuthStateChanged(auth, (user) => {
   if (unsubDrafts) {
@@ -1364,10 +1438,41 @@ document.addEventListener('click', async (e) => {
   const target = e.target.closest('button, a');
   if (!target) return;
 
-  if (target.id === 'nav-home-link' && latestEditionDay) {
+  if (target.id === 'nav-about-link') {
     e.preventDefault();
-    switchView('reader');
-    if (selectedEditionDay !== latestEditionDay) {
+    if (currentViewMode === 'about') {
+      switchView('reader', { updateHistory: true, scrollTop: true });
+    } else {
+      switchView('about', { updateHistory: true, scrollTop: true });
+    }
+    return;
+  }
+
+  if (target.getAttribute('data-open-about') === '1') {
+    e.preventDefault();
+    switchView('about', { updateHistory: true, scrollTop: true });
+    return;
+  }
+
+  if (target.getAttribute('data-return-edition') === '1') {
+    e.preventDefault();
+    switchView('reader', { updateHistory: true, scrollTop: true });
+    return;
+  }
+
+  if (target.id === 'copy-about-link-btn') {
+    const aboutUrl = new URL('/about', window.location.origin).toString();
+    const copied = await copyTextToClipboard(aboutUrl);
+    if (copied) {
+      showToast('הקישור לדף אודות הפרוייקט הועתק ללוח.');
+    }
+    return;
+  }
+
+  if (target.id === 'nav-home-link') {
+    e.preventDefault();
+    switchView('reader', { updateHistory: true });
+    if (latestEditionDay && selectedEditionDay !== latestEditionDay) {
       await selectEditionDay(latestEditionDay, { closeCalendar: true });
     } else if (storiesState.length > 0) {
       calendarOpen = false;
@@ -1558,11 +1663,11 @@ function updateEditorControlsVisibility() {
 
 function updatePwaInstallButtonVisibility() {
   const btn = document.getElementById('install-pwa-btn');
-  const dot = document.getElementById('install-pwa-dot');
+  const aboutDot = document.getElementById('about-pwa-dot');
   if (!btn) return;
   const shouldShow = !isRunningStandalonePwa() && window.self === window.top;
   btn.classList.toggle('hidden', !shouldShow);
-  if (dot) dot.classList.toggle('hidden', !(shouldShow && isEditorModeEnabled()));
+  if (aboutDot) aboutDot.classList.toggle('hidden', !shouldShow);
 }
 
 window.addEventListener('beforeinstallprompt', (e) => {
@@ -1574,9 +1679,9 @@ window.addEventListener('beforeinstallprompt', (e) => {
 window.addEventListener('appinstalled', () => {
   deferredPwaPrompt = null;
   const btn = document.getElementById('install-pwa-btn');
-  const dot = document.getElementById('install-pwa-dot');
+  const aboutDot = document.getElementById('about-pwa-dot');
   if (btn) btn.classList.add('hidden');
-  if (dot) dot.classList.add('hidden');
+  if (aboutDot) aboutDot.classList.add('hidden');
   showToast('האפליקציה הותקנה בהצלחה במסך הבית של הטלפון.');
 });
 
@@ -1609,4 +1714,7 @@ document.getElementById('draft-editor-form')?.addEventListener('submit', saveDra
 updateEditorControlsVisibility();
 updatePwaInstallButtonVisibility();
 renderMiniQuotesPreview();
+if (currentViewMode === 'about') {
+  switchView('about', { updateHistory: false });
+}
 loadPublicStories();
