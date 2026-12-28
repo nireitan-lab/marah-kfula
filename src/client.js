@@ -289,6 +289,22 @@ async function copyTextToClipboard(text) {
   return ok;
 }
 
+function flashButtonCopiedState(btnEl, copiedLabel = '✓ הקישור הועתק!') {
+  if (!btnEl) return;
+  if (!btnEl.dataset.originalLabel) {
+    btnEl.dataset.originalLabel = btnEl.textContent.trim();
+  }
+  btnEl.textContent = copiedLabel;
+  btnEl.classList.add('is-copied');
+  clearTimeout(btnEl.__copyFeedbackTimer);
+  btnEl.__copyFeedbackTimer = setTimeout(() => {
+    btnEl.classList.remove('is-copied');
+    if (btnEl.dataset.originalLabel) {
+      btnEl.textContent = btnEl.dataset.originalLabel;
+    }
+  }, 2600);
+}
+
 function buildWhatsAppSummary(story) {
   const shareUrl = buildStoryPermalink(story);
   const factsLines = (story.agreedFacts || [])
@@ -854,31 +870,15 @@ function renderStories() {
         }
 
         <div class="synthesis-footer-actions">
-          <span class="small-meta">רוצים להעביר שיח ענייני לקבוצה המשפחתית או לחברים?</span>
+          <span class="small-meta">רוצים לשלוח את הכתבה לחבר או לקבוצה המשפחתית?</span>
           <div class="share-buttons-group">
             <button
               type="button"
-              id="wa-share-${escapeHtml(story.id)}"
-              class="print-btn print-btn-solid"
-              data-wa-story="${escapeHtml(story.id)}"
-            >
-              שתף כתבה ושאלה בוואטסאפ
-            </button>
-            <button
-              type="button"
               id="copy-link-${escapeHtml(story.id)}"
-              class="print-btn"
+              class="print-btn print-btn-solid"
               data-copy-link-story="${escapeHtml(story.id)}"
             >
               העתק קישור ישיר לכתבה
-            </button>
-            <button
-              type="button"
-              id="copy-share-${escapeHtml(story.id)}"
-              class="print-btn"
-              data-copy-story="${escapeHtml(story.id)}"
-            >
-              העתק תקציר
             </button>
           </div>
         </div>
@@ -1464,7 +1464,8 @@ document.addEventListener('click', async (e) => {
     const aboutUrl = new URL('/about', window.location.origin).toString();
     const copied = await copyTextToClipboard(aboutUrl);
     if (copied) {
-      showToast('הקישור לדף אודות הפרוייקט הועתק ללוח.');
+      flashButtonCopiedState(target, '✓ הקישור הועתק!');
+      showToast('✓ הקישור לדף אודות הפרוייקט הועתק ללוח.');
     }
     return;
   }
@@ -1593,16 +1594,6 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
-  const waStoryId = target.getAttribute('data-wa-story');
-  if (waStoryId) {
-    const story = storiesState.find((s) => s.id === waStoryId);
-    if (story) {
-      const text = buildWhatsAppSummary(story);
-      window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, '_blank', 'noopener,noreferrer');
-    }
-    return;
-  }
-
   const copyLinkStoryId = target.getAttribute('data-copy-link-story');
   if (copyLinkStoryId) {
     const story = storiesState.find((s) => s.id === copyLinkStoryId);
@@ -1610,19 +1601,8 @@ document.addEventListener('click', async (e) => {
       const permalink = buildStoryPermalink(story);
       const copied = await copyTextToClipboard(permalink);
       if (copied) {
-        showToast('הקישור הקבוע לכתבה (כולל התאריך) הועתק ללוח.');
-      }
-    }
-    return;
-  }
-
-  const copyStoryId = target.getAttribute('data-copy-story');
-  if (copyStoryId) {
-    const story = storiesState.find((s) => s.id === copyStoryId);
-    if (story) {
-      const copied = await copyTextToClipboard(buildWhatsAppSummary(story));
-      if (copied) {
-        showToast('התקציר והקישור הועתקו להדבקה בוואטסאפ.');
+        flashButtonCopiedState(target, '✓ הקישור הועתק!');
+        showToast('✓ הקישור הישיר לכתבה הועתק ללוח.');
       }
     }
     return;
