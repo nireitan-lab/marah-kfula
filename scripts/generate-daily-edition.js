@@ -154,12 +154,13 @@ async function synthesizeWithGemini(topClusters, worldArticles, editionDay, apiK
    - gapFactors: בדיוק 3 גורמים המסבירים את אחוז הפער (title, score, detail)
    - agreedFacts: מערך של 3-4 עובדות יבשות ומוסכמות ללא פרשנות
    - disputedFacts: מה באמת שנוי במחלוקת עובדתית
-   - rightFeed (הפיד של אבי - ימין): outletsSummary, summary, blindspot, pain, quotes
-   - leftFeed (הפיד של נועה - מרכז-שמאל): outletsSummary, summary, blindspot, pain, quotes
-   - harediFeed (הפיד של חני - הזווית החרדית): outletsSummary, summary, blindspot, pain, quotes
-   - arabFeed (הפיד של ראמי - הזווית הערבית-ישראלית): outletsSummary, summary, blindspot, pain, quotes
+   - rightFeed (הפיד של אבי - ימין): { outletsSummary, summary, blindspot, pain, quotes }
+   - leftFeed (הפיד של נועה - מרכז-שמאל): { outletsSummary, summary, blindspot, pain, quotes }
+   - harediFeed (הפיד של חני - הזווית החרדית): { outletsSummary, summary, blindspot, pain, quotes }
+   - arabFeed (הפיד של ראמי - הזווית הערבית-ישראלית): { outletsSummary, summary, blindspot, pain, quotes }
    - worldFeed (הפיד של קלרה מפריז - מבט מאירופה): **תנאי מחייב** — בדוק אם הנושא של האשכול סוקר בפועל בתוך worldArticles. אם כן, הפק אובייקט worldFeed הכולל את הזווית האירופית מבחוץ (outletsSummary, summary, blindspot, pain) ומערך quotes המתורגמים לעברית מתוך הכתבות המתאימות ב-worldArticles (תוך ציון אופי העיתון ב-stanceTag, למשל שידור ציבורי צרפתי / שמאל ליברלי אירופי / מרכז-ימין כלכלי). **אם האירוע פנים-ישראלי ולא הופיע ב-worldArticles — החזר worldFeed: null כדי שהכפתור של קלרה לא יוצג בכתבה זו.**
-   - commonGround: פסקה מאזנת המחברת את שתי התמונות ("סביב שולחן השבת")
+   - בכל מערך quotes, כל פריט חייב להיות בדיוק במבנה: { "outlet": "שם כלי התקשורת", "stanceTag": "תגית קצרה על זווית המסגור", "headline": "כותרת הידיעה", "quote": "מובאה קצרה מהתקציר (שימוש הוגן)", "url": "כתובת ה-URL המקורית מהנתונים" }
+   - commonGround: פסקה מאזנת המחברת את התמונות מתוך שאיפה לברור את האמת ביחד ("סביב שולחן השבת")
    - shabbatQuestion: שאלה אחת חדה, מעשית והוגנת לשולחן השבת שעוזרת לכולם לחשוב מה הדבר הנכון לעשות במקום להאשים.
 
 נתוני 3 האשכולות החיים מישראל:
@@ -181,6 +182,7 @@ ${JSON.stringify((worldArticles || []).slice(0, 15), null, 2)}
       contents: [{ role: 'user', parts: [{ text: prompt }] }],
       generationConfig: {
         temperature: 0.25,
+        maxOutputTokens: 16384,
         responseMimeType: 'application/json'
       }
     })
