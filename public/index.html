@@ -29,20 +29,22 @@
     <!-- Classic Newspaper Masthead -->
     <header class="broadsheet-header">
       <div class="top-utility-bar">
-        <span class="utility-motto">יומון עצמאי להבנת שני צידי המתרס בישראל</span>
+        <span class="utility-motto">יומון עצמאי · לראות את המורכבות בעיניים מפוקחות</span>
         <nav class="utility-nav" aria-label="ניווט מערכת">
           <button id="install-pwa-btn" type="button" class="pwa-install-btn hidden">
             ↓ התקן כאפליקציה
           </button>
-          <span id="install-pwa-dot" class="rule-dot hidden">·</span>
-          <button id="toggle-view-btn" type="button" class="text-action-btn">
-            מדור עריכה (טייס משנה)
-          </button>
-          <span class="rule-dot">·</span>
-          <span id="auth-status-box" class="auth-inline">
-            <button id="sign-in-btn" type="button" class="text-action-btn">
-              התחברות עם Google
+          <span id="editor-utility-controls" class="utility-editor-group hidden">
+            <span id="install-pwa-dot" class="rule-dot hidden">·</span>
+            <button id="toggle-view-btn" type="button" class="text-action-btn">
+              מדור עריכה (טייס משנה)
             </button>
+            <span class="rule-dot">·</span>
+            <span id="auth-status-box" class="auth-inline">
+              <button id="sign-in-btn" type="button" class="text-action-btn">
+                התחברות עם Google
+              </button>
+            </span>
           </span>
         </nav>
       </div>
@@ -50,8 +52,8 @@
       <div class="masthead-centerpiece">
         <div class="masthead-ears">
           <div class="masthead-ear">
-            <strong>בלי צעקות ובלי בוז</strong>
-            <span>מהדורה אחת ביום · 5 דקות קריאה</span>
+            <strong>לראות את המורכבות בעיניים מפוקחות</strong>
+            <span>3 הכתבות המהותיות ביום · 5 דקות קריאה</span>
           </div>
           <a href="/" id="nav-home-link" class="masthead-title-link">
             <h1 class="masthead-title">מַרְאָה כְּפוּלָה</h1>
@@ -71,7 +73,7 @@
 
       <div id="iframe-auth-banner" class="iframe-notice hidden" role="alert">
         <span>להשלמת ההתחברות בחלון דפדפן מלא:</span>
-        <a id="open-external-auth-link" href="/" target="_blank" rel="noopener noreferrer">
+        <a id="open-external-auth-link" href="/?editor=1" target="_blank" rel="noopener noreferrer">
           פתיחת העיתון בחלון חיצוני ↗
         </a>
       </div>
@@ -140,9 +142,14 @@
           </div>
         </div>
 
-        <nav class="frontpage-index" id="edition-index-bar" aria-label="כותרות הגיליון">
-          <div class="index-kicker" id="edition-index-kicker">בשער הגיליון היום</div>
-          <div id="story-jump-links" class="index-columns"></div>
+        <nav class="frontpage-index" id="edition-index-bar" aria-label="בחירת כתבה מתוך הגיליון">
+          <div class="index-header-row">
+            <div class="index-kicker" id="edition-index-kicker">
+              בחרו כתבה לקריאה מתוך 3 הכתבות המהותיות בגיליון היום:
+            </div>
+            <span class="index-counter-tag" id="active-story-counter">כתבה 1 מתוך 3</span>
+          </div>
+          <div id="story-jump-links" class="index-columns" role="tablist" aria-label="כתבות הגיליון"></div>
         </nav>
 
         <div id="stories-container" class="broadsheet-articles">

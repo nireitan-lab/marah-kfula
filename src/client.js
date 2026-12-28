@@ -64,6 +64,7 @@ function handleFirestoreError(error, operationType, path) {
 let storiesState = [];
 let availableDaysState = [];
 let selectedEditionDay = new URL(window.location.href).searchParams.get('day') || '';
+let selectedStoryId = new URL(window.location.href).searchParams.get('story') || '';
 let latestEditionDay = '';
 let editionTitleState = '';
 let editionHebrewDayState = '';
@@ -73,10 +74,14 @@ let userDrafts = [];
 let activeDraftQuotesRight = [];
 let activeDraftQuotesLeft = [];
 let expandedGapIds = new Set();
-let expandedExtraPerspectives = new Map(); // storyId -> Set<'haredi' | 'arab'>
+let expandedExtraPerspectives = new Map(); // storyId -> Set<'haredi' | 'arab' | 'world'>
 
 let unsubDrafts = null;
 let unsubStories = null;
+
+function isEditorModeEnabled() {
+  return new URL(window.location.href).searchParams.get('editor') === '1';
+}
 
 const HEBREW_LETTERS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו'];
 const ARTICLE_ORDINALS = ['כתבה ראשונה', 'כתבה שנייה', 'כתבה שלישית', 'כתבה רביעית', 'כתבה חמישית'];
@@ -182,6 +187,7 @@ function showToast(msg) {
 }
 
 function revealExternalAuthBanner() {
+  if (!isEditorModeEnabled()) return;
   const banner = document.getElementById('iframe-auth-banner');
   const link = document.getElementById('open-external-auth-link');
   if (!banner || !link) return;
@@ -189,11 +195,12 @@ function revealExternalAuthBanner() {
   if (standaloneUrl.hostname === '127.0.0.1') {
     standaloneUrl.hostname = 'localhost';
   }
+  standaloneUrl.searchParams.set('editor', '1');
   link.href = standaloneUrl.toString();
   banner.classList.remove('hidden');
 }
 
-if (window.self !== window.top) {
+if (window.self !== window.top && isEditorModeEnabled()) {
   revealExternalAuthBanner();
 }
 
@@ -442,8 +449,8 @@ function renderArchiveNavigator() {
 
   if (indexKicker) {
     indexKicker.textContent = isLatest
-      ? 'בשער הגיליון היום · 3 הכתבות המהותיות של היום'
-      : `בשער גיליון הארכיון · ${currentMeta ? currentMeta.dateLabel : selectedEditionDay}`;
+      ? 'בחרו כתבה לקריאה מתוך 3 הכתבות המהותיות בגיליון היום:'
+      : `בחרו כתבה לקריאה מתוך 3 הכתבות בגיליון ${currentMeta ? currentMeta.dateLabel : selectedEditionDay}:`;
   }
 
   // Available days are sorted newest-first: older day has higher index, newer day has lower index
@@ -577,165 +584,246 @@ function renderArchiveNavigator() {
 function renderStories() {
   const container = document.getElementById('stories-container');
   const jumpContainer = document.getElementById('story-jump-links');
+  const counterEl = document.getElementById('active-story-counter');
   if (!container || !jumpContainer) return;
 
-  if (!storiesState.length) {
+  const visibleStories = storiesState.slice(0, 3);
+  if (!visibleStories.length) {
     container.innerHTML = `<div class="loading-notice">לא פורסמו כתבות בתאריך זה. בחרו גיליון מסומן מתוך יומן הגיליונות למעלה.</div>`;
     jumpContainer.innerHTML = '';
+    if (counterEl) counterEl.textContent = '';
     return;
   }
 
-  jumpContainer.innerHTML = storiesState
-    .slice(0, 3)
+  let activeIdx = visibleStories.findIndex((s) => s.id === selectedStoryId);
+  if (activeIdx === -1) {
+    activeIdx = 0;
+    selectedStoryId = visibleStories[0].id;
+  }
+
+  const total = visibleStories.length;
+  if (counterEl) {
+    counterEl.textContent = `מוצגת כעת: כתבה ${activeIdx + 1} מתוך ${total}`;
+  }
+
+  jumpContainer.innerHTML = visibleStories
+    .map((s, i) => {
+      const isActive = i === activeIdx;
+      return `
+        <button
+          type="button"
+          role="tab"
+          aria-selected="${isActive ? 'true' : 'false'}"
+          id="story-tab-${escapeHtml(s.id)}"
+          class="story-tab-card ${isActive ? 'is-active' : ''}"
+          data-select-story="${escapeHtml(s.id)}"
+        >
+          <div class="story-tab-top">
+            <span class="story-tab-num">כתבה ${i + 1} מתוך ${total}</span>
+            <span class="story-tab-gap">פער מציאות ${Number(s.gapScore)}%</span>
+          </div>
+          <div class="story-tab-body">
+            <span class="story-tab-cat">${escapeHtml(s.category)}</span>
+            <span class="story-tab-headline">${escapeHtml(s.title)}</span>
+          </div>
+          <div class="story-tab-cta">
+            ${
+              isActive
+                ? `<span class="story-tab-status-active">● פתוחה כעת לקריאה</span>`
+                : `<span class="story-tab-status-idle">לחצו לפתיחת הכתבה ↓</span>`
+            }
+          </div>
+        </button>
+      `;
+    })
+    .join('');
+
+  const story = visibleStories[activeIdx];
+  const isGapOpen = expandedGapIds.has(story.id);
+
+  const factorsHtml = (story.gapFactors || [])
     .map(
-      (s, i) => `
-      <a href="#story-${escapeHtml(s.id)}" id="jump-link-${escapeHtml(s.id)}" class="index-col-item">
-        <span class="index-col-num">${ARTICLE_ORDINALS[i] || `כתבה ${i + 1}`} · פער מציאות ${Number(s.gapScore)}%</span>
-        <span class="index-col-headline">${escapeHtml(s.title)}</span>
-      </a>
+      (f, fIdx) => `
+      <div class="gap-drawer-col">
+        <div class="gap-col-head">
+          <span>${HEBREW_LETTERS[fIdx] || fIdx + 1}. ${escapeHtml(f.title)}</span>
+          <span class="gap-col-score">${Number(f.score)}%</span>
+        </div>
+        <p class="gap-col-text">${escapeHtml(f.detail)}</p>
+      </div>
     `
     )
     .join('');
 
-  container.innerHTML = storiesState
-    .map((story, idx) => {
-      const isGapOpen = expandedGapIds.has(story.id);
+  const factsHtml = (story.agreedFacts || [])
+    .map(
+      (fact, factIdx) => `
+      <p class="news-fact-paragraph">
+        <span class="fact-hebrew-letter">${HEBREW_LETTERS[factIdx] || factIdx + 1}.</span>
+        ${escapeHtml(fact)}
+      </p>
+    `
+    )
+    .join('');
 
-      const factorsHtml = (story.gapFactors || [])
-        .map(
-          (f, fIdx) => `
-          <div class="gap-drawer-col">
-            <div class="gap-col-head">
-              <span>${HEBREW_LETTERS[fIdx] || fIdx + 1}. ${escapeHtml(f.title)}</span>
-              <span class="gap-col-score">${Number(f.score)}%</span>
-            </div>
-            <p class="gap-col-text">${escapeHtml(f.detail)}</p>
-          </div>
-        `
-        )
-        .join('');
+  const otherStories = visibleStories
+    .map((s, idx) => ({ story: s, idx }))
+    .filter((entry) => entry.idx !== activeIdx);
 
-      const factsHtml = (story.agreedFacts || [])
-        .map(
-          (fact, factIdx) => `
-          <p class="news-fact-paragraph">
-            <span class="fact-hebrew-letter">${HEBREW_LETTERS[factIdx] || factIdx + 1}.</span>
-            ${escapeHtml(fact)}
-          </p>
-        `
-        )
-        .join('');
-
-      return `
-        <article class="broadsheet-article" id="story-${escapeHtml(story.id)}">
-          <!-- Broadsheet Article Header -->
-          <div class="article-header-grid">
-            <div>
-              <div class="rubric-kicker">
-                ${ARTICLE_ORDINALS[idx] || `כתבה ${idx + 1}`} · ${escapeHtml(story.category)} · ${escapeHtml(story.editionDate)}
-              </div>
-              <h2 class="article-main-headline">${escapeHtml(story.title)}</h2>
-            </div>
-
+  const bottomSwitcherHtml =
+    otherStories.length > 0
+      ? `
+      <div class="bottom-story-switcher" aria-label="מעבר לכתבות הנוספות בגיליון זה">
+        <div class="bottom-switcher-label">עוד בגיליון זה — לחצו למעבר לכתבה אחרת של היום:</div>
+        <div class="bottom-switcher-grid">
+          ${otherStories
+            .map(
+              ({ story: other, idx: oIdx }) => `
             <button
               type="button"
-              id="gap-btn-${escapeHtml(story.id)}"
-              class="gap-stamp-btn"
-              data-gap-toggle="${escapeHtml(story.id)}"
-              aria-expanded="${isGapOpen ? 'true' : 'false'}"
+              class="bottom-switcher-btn"
+              data-select-story="${escapeHtml(other.id)}"
+              data-scroll-to-article="1"
             >
-              <div class="gap-stamp-label">מדד פער המציאות</div>
-              <div class="gap-stamp-number">${Number(story.gapScore)}% · ${escapeHtml(story.gapLabel || 'פער גבוה')}</div>
-              <div class="gap-ink-bar">
-                <div class="gap-ink-fill" style="width:${Math.min(100, Number(story.gapScore) || 0)}%"></div>
-              </div>
-              <div class="gap-stamp-toggle-cue">
-                <span>למה ${Number(story.gapScore)}%? פירוט החישוב</span>
-                <span>${isGapOpen ? '▴' : '▾'}</span>
-              </div>
+              <span class="bottom-switcher-meta">כתבה ${oIdx + 1} מתוך ${total} · פער מציאות ${Number(other.gapScore)}% · לחצו לפתיחה ↑</span>
+              <span class="bottom-switcher-title">${escapeHtml(other.title)}</span>
+            </button>
+          `
+            )
+            .join('')}
+        </div>
+      </div>
+    `
+      : '';
+
+  container.innerHTML = `
+    <article class="broadsheet-article" id="story-${escapeHtml(story.id)}">
+      <!-- Broadsheet Article Header -->
+      <div class="article-header-grid">
+        <div>
+          <div class="rubric-kicker">
+            כתבה ${activeIdx + 1} מתוך ${total} · ${escapeHtml(story.category)} · ${escapeHtml(story.editionDate)}
+          </div>
+          <h2 class="article-main-headline">${escapeHtml(story.title)}</h2>
+        </div>
+
+        <button
+          type="button"
+          id="gap-btn-${escapeHtml(story.id)}"
+          class="gap-stamp-btn"
+          data-gap-toggle="${escapeHtml(story.id)}"
+          aria-expanded="${isGapOpen ? 'true' : 'false'}"
+        >
+          <div class="gap-stamp-label">מדד פער המציאות</div>
+          <div class="gap-stamp-number">${Number(story.gapScore)}% · ${escapeHtml(story.gapLabel || 'פער גבוה')}</div>
+          <div class="gap-ink-bar">
+            <div class="gap-ink-fill" style="width:${Math.min(100, Number(story.gapScore) || 0)}%"></div>
+          </div>
+          <div class="gap-stamp-toggle-cue">
+            <span>למה ${Number(story.gapScore)}%? פירוט החישוב</span>
+            <span>${isGapOpen ? '▴' : '▾'}</span>
+          </div>
+        </button>
+      </div>
+
+      <!-- Expandable 3-Column Print Breakdown of Reality Gap -->
+      <div id="gap-panel-${escapeHtml(story.id)}" class="gap-print-drawer ${isGapOpen ? '' : 'hidden'}">
+        <div class="gap-drawer-title">
+          <span>ניתוח פערי הסיקור (${Number(story.gapScore)}%)</span>
+          <span class="small-meta">השוואת הכותרות, הפתיחים והציטוטים בין העיתונים והערוצים</span>
+        </div>
+        <div class="gap-drawer-columns">${factorsHtml}</div>
+      </div>
+
+      <!-- PART 1: AGREED DRY FACTS FIRST -->
+      <section class="agreed-report-section" aria-label="הדיווח העובדתי המוסכם">
+        <div class="section-overline">
+          <h3>א. הדיווח העובדתי המוסכם</h3>
+          <span class="small-meta">עובדות מתועדות המופיעות בכל כלי התקשורת מימין ומשמאל — ללא פרשנות</span>
+        </div>
+        <div class="newspaper-two-cols">${factsHtml}</div>
+        ${
+          story.disputedFacts
+            ? `<div class="disputed-footnote"><strong>במחלוקת עובדתית:</strong> ${escapeHtml(story.disputedFacts)}</div>`
+            : ''
+        }
+      </section>
+
+      <!-- PART 2: DEFAULT SIDE-BY-SIDE DUAL COMPARISON (AVI & NOA) + SUBTLE BOTTOM EXTRA PERSPECTIVES BAR -->
+      <section class="dual-mirror-section" aria-label="השוואה כפולה בין שני צידי המתרס">
+        <div class="section-overline">
+          <h3>ב. אותו אירוע, שני עולמות — הפיד של אבי מול הפיד של נועה</h3>
+          <span class="small-meta">השוואה ישירה בין המסגור, השטחים המתים והציטוטים בכל צד</span>
+        </div>
+
+        <div class="persona-exposure-dual">
+          ${renderPersonaColumn(story, 'right')}
+          ${renderPersonaColumn(story, 'left')}
+        </div>
+
+        ${renderExtraPerspectivesSection(story)}
+      </section>
+
+      <!-- PART 3: SHABBAT TABLE SYNTHESIS, HIGHLIGHTED QUESTION & WHATSAPP SHARE -->
+      <footer class="synthesis-box">
+        <div>
+          <h3 class="synthesis-heading">ג. סביב שולחן השבת — מה רואים כשמחברים את שתי התמונות?</h3>
+          <p class="synthesis-text">${escapeHtml(story.commonGround || '')}</p>
+        </div>
+
+        ${
+          story.shabbatQuestion
+            ? `<div class="shabbat-question-callout">
+                <div class="shabbat-question-kicker">השאלה שבאמת צריך לשאול סביב שולחן השבת:</div>
+                <p class="shabbat-question-text">״${escapeHtml(story.shabbatQuestion)}״</p>
+              </div>`
+            : ''
+        }
+
+        <div class="synthesis-footer-actions">
+          <span class="small-meta">רוצים להעביר שיח ענייני לקבוצה המשפחתית או לחברים?</span>
+          <div class="share-buttons-group">
+            <button
+              type="button"
+              id="wa-share-${escapeHtml(story.id)}"
+              class="print-btn print-btn-solid"
+              data-wa-story="${escapeHtml(story.id)}"
+            >
+              שתף כתבה ושאלה בוואטסאפ
+            </button>
+            <button
+              type="button"
+              id="copy-share-${escapeHtml(story.id)}"
+              class="print-btn"
+              data-copy-story="${escapeHtml(story.id)}"
+            >
+              העתק תקציר
             </button>
           </div>
+        </div>
+      </footer>
 
-          <!-- Expandable 3-Column Print Breakdown of Reality Gap -->
-          <div id="gap-panel-${escapeHtml(story.id)}" class="gap-print-drawer ${isGapOpen ? '' : 'hidden'}">
-            <div class="gap-drawer-title">
-              <span>ניתוח פערי הסיקור (${Number(story.gapScore)}%)</span>
-              <span class="small-meta">השוואת הכותרות, הפתיחים והציטוטים בין העיתונים והערוצים</span>
-            </div>
-            <div class="gap-drawer-columns">${factorsHtml}</div>
-          </div>
+      ${bottomSwitcherHtml}
+    </article>
+  `;
+}
 
-          <!-- PART 1: AGREED DRY FACTS FIRST -->
-          <section class="agreed-report-section" aria-label="הדיווח העובדתי המוסכם">
-            <div class="section-overline">
-              <h3>א. הדיווח העובדתי המוסכם</h3>
-              <span class="small-meta">עובדות מתועדות המופיעות בכל כלי התקשורת מימין ומשמאל — ללא פרשנות</span>
-            </div>
-            <div class="newspaper-two-cols">${factsHtml}</div>
-            ${
-              story.disputedFacts
-                ? `<div class="disputed-footnote"><strong>במחלוקת עובדתית:</strong> ${escapeHtml(story.disputedFacts)}</div>`
-                : ''
-            }
-          </section>
+function selectActiveStory(storyId, { scrollToArticle = false } = {}) {
+  if (!storyId) return;
+  selectedStoryId = storyId;
+  const url = new URL(window.location.href);
+  const firstId = storiesState[0]?.id || '';
+  if (storyId === firstId) {
+    url.searchParams.delete('story');
+  } else {
+    url.searchParams.set('story', storyId);
+  }
+  window.history.replaceState({}, '', url.toString());
+  renderStories();
 
-          <!-- PART 2: DEFAULT SIDE-BY-SIDE DUAL COMPARISON (AVI & NOA) + SUBTLE BOTTOM EXTRA PERSPECTIVES BAR -->
-          <section class="dual-mirror-section" aria-label="השוואה כפולה בין שני צידי המתרס">
-            <div class="section-overline">
-              <h3>ב. אותו אירוע, שני עולמות — הפיד של אבי מול הפיד של נועה</h3>
-              <span class="small-meta">השוואה ישירה בין המסגור, השטחים המתים והציטוטים בכל צד</span>
-            </div>
-
-            <div class="persona-exposure-dual">
-              ${renderPersonaColumn(story, 'right')}
-              ${renderPersonaColumn(story, 'left')}
-            </div>
-
-            ${renderExtraPerspectivesSection(story)}
-          </section>
-
-          <!-- PART 3: SHABBAT TABLE SYNTHESIS, HIGHLIGHTED QUESTION & WHATSAPP SHARE -->
-          <footer class="synthesis-box">
-            <div>
-              <h3 class="synthesis-heading">ג. סביב שולחן השבת — מה רואים כשמחברים את שתי התמונות?</h3>
-              <p class="synthesis-text">${escapeHtml(story.commonGround || '')}</p>
-            </div>
-
-            ${
-              story.shabbatQuestion
-                ? `<div class="shabbat-question-callout">
-                    <div class="shabbat-question-kicker">השאלה שבאמת צריך לשאול סביב שולחן השבת:</div>
-                    <p class="shabbat-question-text">״${escapeHtml(story.shabbatQuestion)}״</p>
-                  </div>`
-                : ''
-            }
-
-            <div class="synthesis-footer-actions">
-              <span class="small-meta">רוצים להעביר שיח ענייני לקבוצה המשפחתית או לחברים?</span>
-              <div class="share-buttons-group">
-                <button
-                  type="button"
-                  id="wa-share-${escapeHtml(story.id)}"
-                  class="print-btn print-btn-solid"
-                  data-wa-story="${escapeHtml(story.id)}"
-                >
-                  שתף כתבה ושאלה בוואטסאפ
-                </button>
-                <button
-                  type="button"
-                  id="copy-share-${escapeHtml(story.id)}"
-                  class="print-btn"
-                  data-copy-story="${escapeHtml(story.id)}"
-                >
-                  העתק תקציר
-                </button>
-              </div>
-            </div>
-          </footer>
-        </article>
-      `;
-    })
-    .join('');
+  if (scrollToArticle || window.innerWidth <= 900) {
+    document.getElementById('stories-container')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 }
 
 async function selectEditionDay(dayIso, { closeCalendar = false } = {}) {
@@ -743,6 +831,7 @@ async function selectEditionDay(dayIso, { closeCalendar = false } = {}) {
   if (closeCalendar) {
     calendarOpen = false;
   }
+  selectedStoryId = '';
   const url = new URL(window.location.href);
   if (latestEditionDay && dayIso === latestEditionDay) {
     url.searchParams.delete('day');
@@ -774,14 +863,14 @@ async function loadPublicStories(explicitDay) {
     editionTitleState = data.editionTitle || '';
     editionHebrewDayState = data.editionHebrewDay || '';
     storiesState = data.stories || [];
+    if (storyParam && storiesState.some((s) => s.id === storyParam)) {
+      selectedStoryId = storyParam;
+    } else if (storiesState.length > 0 && !storiesState.some((s) => s.id === selectedStoryId)) {
+      selectedStoryId = storiesState[0].id;
+    }
 
     renderArchiveNavigator();
     renderStories();
-
-    if (storyParam) {
-      const el = document.getElementById(`story-${storyParam}`);
-      if (el) el.scrollIntoView({ behavior: 'smooth' });
-    }
   } catch (err) {
     console.error(err);
     const container = document.getElementById('stories-container');
@@ -1242,6 +1331,14 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
+  const pickedStoryId = target.getAttribute('data-select-story');
+  if (pickedStoryId) {
+    selectActiveStory(pickedStoryId, {
+      scrollToArticle: target.getAttribute('data-scroll-to-article') === '1'
+    });
+    return;
+  }
+
   const pickedDay = target.getAttribute('data-pick-day');
   if (pickedDay) {
     await selectEditionDay(pickedDay, { closeCalendar: true });
@@ -1371,13 +1468,19 @@ function isRunningStandalonePwa() {
   );
 }
 
+function updateEditorControlsVisibility() {
+  const editorGroup = document.getElementById('editor-utility-controls');
+  if (!editorGroup) return;
+  editorGroup.classList.toggle('hidden', !isEditorModeEnabled());
+}
+
 function updatePwaInstallButtonVisibility() {
   const btn = document.getElementById('install-pwa-btn');
   const dot = document.getElementById('install-pwa-dot');
-  if (!btn || !dot) return;
+  if (!btn) return;
   const shouldShow = !isRunningStandalonePwa() && window.self === window.top;
   btn.classList.toggle('hidden', !shouldShow);
-  dot.classList.toggle('hidden', !shouldShow);
+  if (dot) dot.classList.toggle('hidden', !(shouldShow && isEditorModeEnabled()));
 }
 
 window.addEventListener('beforeinstallprompt', (e) => {
@@ -1421,6 +1524,7 @@ if ('serviceWorker' in navigator) {
 
 document.getElementById('draft-editor-form')?.addEventListener('submit', saveDraftToFirestore);
 
+updateEditorControlsVisibility();
 updatePwaInstallButtonVisibility();
 renderMiniQuotesPreview();
 loadPublicStories();
