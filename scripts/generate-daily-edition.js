@@ -355,7 +355,7 @@ async function callGeminiJsonWithFallback(prompt, candidateModels, apiKey, tempe
         contents: [{ role: 'user', parts: [{ text: prompt }] }],
         generationConfig: {
           temperature,
-          maxOutputTokens: 16384,
+          maxOutputTokens: 32768,
           responseMimeType: 'application/json'
         }
       })
