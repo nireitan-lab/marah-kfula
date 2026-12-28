@@ -1,4 +1,4 @@
-const CACHE_NAME = 'marah-kfula-pwa-v6';
+const CACHE_NAME = 'marah-kfula-pwa-v7';
 const PRECACHE_URLS = [
   '/',
   '/styles.css',
@@ -12,7 +12,7 @@ const PRECACHE_URLS = [
   '/images/chani-haredi.jpg?v=2',
   '/images/rami-arab.jpg?v=2',
   '/images/clara-world.jpg?v=1',
-  '/images/about-video-poster.jpg'
+  '/images/about-video-poster.jpg?v=2'
 ];
 
 self.addEventListener('install', (event) => {
