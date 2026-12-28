@@ -2,9 +2,19 @@ name: Marah Kfula — Nightly 3-Story Daily Edition
 
 on:
   schedule:
-    # Runs automatically every evening at 18:00 UTC (20:00 Israel Winter Time / 21:00 Israel Summer Time)
-    - cron: '0 18 * * *'
+    # Runs at 17:42 UTC (19:42 Israel Winter Time) — intentionally off the :00 top-of-hour
+    # global GitHub Actions queue spike so the edition is ready by 20:00 Israel Time.
+    - cron: '42 17 * * *'
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Run RSS scan & synthesis check without publishing to Firestore'
+        required: false
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
 
 permissions:
   contents: read
@@ -32,4 +42,9 @@ jobs:
         env:
           APP_URL: https://marah-kfula-40954878823.europe-west2.run.app
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: node scripts/generate-daily-edition.js
+        run: |
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            node scripts/generate-daily-edition.js --dry-run
+          else
+            node scripts/generate-daily-edition.js
+          fi
