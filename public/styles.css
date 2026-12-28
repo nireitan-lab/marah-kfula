@@ -1814,55 +1814,38 @@ a:hover {
   padding-top: 4px;
 }
 
-.about-pullquote {
-  margin: 0 auto;
-  max-width: 820px;
-  text-align: center;
-  font-family: var(--font-serif);
-  font-size: 1.52rem;
-  font-weight: 900;
-  line-height: 1.4;
-  color: var(--ink);
-  padding: 18px 24px;
-  border-top: 2px solid var(--rubric);
-  border-bottom: 2px solid var(--rubric);
-  background-color: var(--paper-tint);
-}
-
-.about-method-box {
-  border: 1px solid var(--rule-dark);
-  background-color: var(--paper-elevated);
-  padding: 18px 20px 22px;
-}
-
-.about-method-grid {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 16px;
-  margin-top: 14px;
-}
-
-.about-method-card {
-  border: 1px solid var(--rule-light);
-  background-color: var(--paper);
-  padding: 14px 16px;
+.about-how-it-works {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 12px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--rule-dark);
 }
 
-.about-method-card h4 {
+.about-flow-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-right: 4px;
+}
+
+.about-flow-list li {
+  position: relative;
+  padding-right: 20px;
   font-family: var(--font-serif);
-  font-size: 1.18rem;
-  font-weight: 900;
+  font-size: 1.11rem;
+  line-height: 1.68;
   color: var(--ink);
 }
 
-.about-method-card p {
-  font-family: var(--font-serif);
-  font-size: 0.99rem;
-  line-height: 1.55;
-  color: var(--ink);
+.about-flow-list li::before {
+  content: '▪';
+  position: absolute;
+  right: 0;
+  top: 0;
+  color: var(--rubric);
+  font-size: 0.95rem;
 }
 
 .about-bottom-cta {
