@@ -30,6 +30,16 @@ const GITHUB_OIDC_AUDIENCE = 'marah-kfula-daily-cron';
 
 const app = express();
 app.use(express.json({ limit: '1mb' }));
+app.get('/manifest.webmanifest', (req, res) => {
+  res.type('application/manifest+json; charset=utf-8');
+  res.sendFile(path.join(__dirname, 'public', 'manifest.webmanifest'));
+});
+app.get('/sw.js', (req, res) => {
+  res.set('Cache-Control', 'no-cache');
+  res.set('Service-Worker-Allowed', '/');
+  res.type('application/javascript; charset=utf-8');
+  res.sendFile(path.join(__dirname, 'public', 'sw.js'));
+});
 app.use(express.static(path.join(__dirname, 'public')));
 
 function getIsraelDayISO(date = new Date()) {

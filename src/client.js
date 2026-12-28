@@ -206,20 +206,21 @@ async function ensureSignedIn() {
     return null;
   }
   try {
-    const cred = await signInWithPopup(auth, new GoogleAuthProvider());
+    const provider = new GoogleAuthProvider();
+    provider.setCustomParameters({ prompt: 'select_account' });
+    const cred = await signInWithPopup(auth, provider);
     return cred.user;
   } catch (err) {
     const code = err && err.code ? String(err.code) : '';
     if (
       window.self !== window.top ||
-      code === 'auth/popup-blocked' ||
-      code === 'auth/popup-closed-by-user' ||
-      code === 'auth/cancelled-popup-request' ||
       code === 'auth/unauthorized-domain'
     ) {
       revealExternalAuthBanner();
     }
-    showToast('ההתחברות לא הושלמה. ניתן לפתוח בחלון דפדפן חיצוני ולהתחבר.');
+    if (code !== 'auth/popup-closed-by-user' && code !== 'auth/cancelled-popup-request') {
+      showToast('ההתחברות לא הושלמה. נסו שוב או ודאו שחלונות קופצים מאושרים בכרום.');
+    }
     return null;
   }
 }
@@ -1359,7 +1360,67 @@ document.addEventListener('click', async (e) => {
   }
 });
 
+// PWA Installation & Service Worker Registration (Android WebAPK)
+let deferredPwaPrompt = null;
+
+function isRunningStandalonePwa() {
+  return (
+    window.matchMedia('(display-mode: standalone)').matches ||
+    window.navigator.standalone === true ||
+    new URL(window.location.href).searchParams.get('source') === 'pwa'
+  );
+}
+
+function updatePwaInstallButtonVisibility() {
+  const btn = document.getElementById('install-pwa-btn');
+  const dot = document.getElementById('install-pwa-dot');
+  if (!btn || !dot) return;
+  const shouldShow = !isRunningStandalonePwa() && window.self === window.top;
+  btn.classList.toggle('hidden', !shouldShow);
+  dot.classList.toggle('hidden', !shouldShow);
+}
+
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  deferredPwaPrompt = e;
+  updatePwaInstallButtonVisibility();
+});
+
+window.addEventListener('appinstalled', () => {
+  deferredPwaPrompt = null;
+  const btn = document.getElementById('install-pwa-btn');
+  const dot = document.getElementById('install-pwa-dot');
+  if (btn) btn.classList.add('hidden');
+  if (dot) dot.classList.add('hidden');
+  showToast('האפליקציה הותקנה בהצלחה במסך הבית של הטלפון.');
+});
+
+document.getElementById('install-pwa-btn')?.addEventListener('click', async () => {
+  if (deferredPwaPrompt) {
+    deferredPwaPrompt.prompt();
+    try {
+      const choice = await deferredPwaPrompt.userChoice;
+      if (choice && choice.outcome === 'accepted') {
+        deferredPwaPrompt = null;
+      }
+    } catch (_) {}
+    return;
+  }
+  showToast(
+    'להתקנה מהירה באנדרואיד: הקישו על תפריט שלוש הנקודות (⋮) בכרום ובחרו ״התקן אפליקציה״ או ״הוסף למסך הבית״.'
+  );
+});
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch((err) => {
+      console.warn('Service worker registration skipped:', err);
+    });
+  });
+}
+
 document.getElementById('draft-editor-form')?.addEventListener('submit', saveDraftToFirestore);
 
+updatePwaInstallButtonVisibility();
 renderMiniQuotesPreview();
 loadPublicStories();

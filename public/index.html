@@ -2,12 +2,20 @@
 <html lang="he" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#F6F1E7" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="מראה כפולה" />
   <title>מראה כפולה — יומון עצמאי לתמונת המציאות המלאה בישראל</title>
   <meta
     name="description"
     content="מהדורה יומית בסגנון עיתון קלאסי: תחילה העובדות המוסכמות, ואחריהן ההשוואה הכפולה בין הפיד של אבי מימין והפיד של נועה ממרכז-שמאל — עם ציטוטים מילוליים וקישורים לכל הערוצים."
   />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" type="image/png" href="/favicon.png" />
+  <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -23,6 +31,10 @@
       <div class="top-utility-bar">
         <span class="utility-motto">יומון עצמאי להבנת שני צידי המתרס בישראל</span>
         <nav class="utility-nav" aria-label="ניווט מערכת">
+          <button id="install-pwa-btn" type="button" class="pwa-install-btn hidden">
+            ↓ התקן כאפליקציה
+          </button>
+          <span id="install-pwa-dot" class="rule-dot hidden">·</span>
           <button id="toggle-view-btn" type="button" class="text-action-btn">
             מדור עריכה (טייס משנה)
           </button>

@@ -1450,3 +1450,33 @@ a:hover {
     align-items: stretch;
   }
 }
+
+/* Android PWA Install Button & Standalone App Polish */
+.pwa-install-btn {
+  background-color: var(--ink);
+  color: var(--paper);
+  border: 1px solid var(--ink);
+  font-family: var(--font-sans);
+  font-size: 0.74rem;
+  font-weight: 700;
+  padding: 2px 9px;
+  cursor: pointer;
+  letter-spacing: 0.01em;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.pwa-install-btn:hover {
+  background-color: var(--rubric);
+  border-color: var(--rubric);
+}
+
+@media (display-mode: standalone) {
+  body {
+    -webkit-tap-highlight-color: transparent;
+    overscroll-behavior-y: contain;
+  }
+  .newspaper-page {
+    padding-top: max(14px, env(safe-area-inset-top));
+    padding-bottom: max(36px, env(safe-area-inset-bottom));
+  }
+}
