@@ -295,9 +295,17 @@ function sanitizeStoriesDeterministically(stories) {
   return cleanedStories;
 }
 
+const fs = require('fs');
+
 async function resolveRankedGeminiModels(apiKey) {
-  const preferredFull = [
+  const preferredFrontier = [
     process.env.GEMINI_MODEL,
+    'gemini-4-carbon',
+    'gemini-4-neon',
+    'gemini-3.1-pro-preview',
+    'gemini-3.8-flash',
+    'gemini-3.7-flash',
+    'gemini-3.6-flash',
     'gemini-3.5-flash',
     'gemini-3-flash-preview',
     'gemini-3-flash'
@@ -317,15 +325,15 @@ async function resolveRankedGeminiModels(apiKey) {
             Array.isArray(m.supportedGenerationMethods) &&
             m.supportedGenerationMethods.includes('generateContent') &&
             /^models\/gemini-[345]/i.test(m.name || '') &&
-            !/tts|image|audio|live|embedding|robotics|computer-use/i.test(m.name || '')
+            !/tts|image|audio|live|embedding|robotics|computer-use|transcribe|customtools|aqa/i.test(
+              m.name || ''
+            )
         )
         .map((m) => m.name.replace(/^models\//, ''));
 
       for (const id of eligible) {
         if (/lite/i.test(id)) {
           discoveredLite.push(id);
-        } else if (/flash/i.test(id)) {
-          discoveredFull.unshift(id);
         } else {
           discoveredFull.push(id);
         }
@@ -334,7 +342,12 @@ async function resolveRankedGeminiModels(apiKey) {
   } catch (_) {}
 
   const merged = [];
-  for (const m of [...preferredFull, ...discoveredFull, 'gemini-3.5-flash-lite', ...discoveredLite]) {
+  for (const m of [
+    ...preferredFrontier,
+    ...discoveredFull,
+    'gemini-3.5-flash-lite',
+    ...discoveredLite
+  ]) {
     if (m && !merged.includes(m)) merged.push(m);
   }
   console.log(`[Marah Kfula] Ranked candidate Gemini models: ${merged.join(', ')}`);
@@ -364,7 +377,13 @@ async function callGeminiJsonWithFallback(prompt, candidateModels, apiKey, tempe
     if (!res.ok) {
       const txt = await res.text();
       lastErr = new Error(`Gemini model ${modelId} returned ${res.status}: ${txt.slice(0, 240)}`);
-      if (res.status === 404 || res.status === 400 || res.status === 429 || res.status === 503) {
+      if (
+        res.status === 404 ||
+        res.status === 403 ||
+        res.status === 400 ||
+        res.status === 429 ||
+        res.status === 503
+      ) {
         console.warn(`[Marah Kfula] ${lastErr.message} — trying next available model...`);
         continue;
       }
@@ -420,12 +439,10 @@ ${JSON.stringify((worldArticles || []).slice(0, 15), null, 2)}
     throw new Error(`Gemini model ${modelId} response did not include valid stories array`);
   }
   console.log(`[Marah Kfula] Pass 1 (Editorial Synthesis) completed with model: ${modelId}`);
-  return parsed.stories.slice(0, 3);
+  return { stories: parsed.stories.slice(0, 3), modelId };
 }
 
 async function proofreadStoriesWithGemini(rawStories, candidateModels, apiKey) {
-  // Replace long URLs with immutable tokens (__URL_0__, __URL_1__, ...) so the proofreader
-  // focuses 100% on Hebrew orthography/grammar and can never alter a single URL.
   const urlVault = [];
   const feedKeys = ['rightFeed', 'leftFeed', 'harediFeed', 'arabFeed', 'worldFeed'];
   const tokenizedStories = JSON.parse(JSON.stringify(rawStories));
@@ -470,7 +487,6 @@ ${JSON.stringify({ stories: tokenizedStories }, null, 2)}
     throw new Error('Proofreader returned unexpected stories count');
   }
 
-  // Restore exact original URLs from vault
   for (let sIdx = 0; sIdx < parsed.stories.length; sIdx += 1) {
     const story = parsed.stories[sIdx];
     const origStory = rawStories[sIdx];
@@ -491,7 +507,7 @@ ${JSON.stringify({ stories: tokenizedStories }, null, 2)}
   }
 
   console.log(`[Marah Kfula] Pass 2 (Hebrew Copy-Editing & Proofreading) completed with model: ${modelId}`);
-  return parsed.stories;
+  return { stories: parsed.stories, modelId };
 }
 
 async function acquirePublishBearerToken() {
@@ -522,6 +538,26 @@ async function acquirePublishBearerToken() {
   return oidcJson.value;
 }
 
+function writeGithubStepSummary(editionDay, writerModel, proofreaderModel, stories, dryRun) {
+  const summaryPath = process.env.GITHUB_STEP_SUMMARY;
+  if (!summaryPath) return;
+  const lines = [
+    `## גיליון מראה כפולה — ${editionDay}${dryRun ? ' (Dry Run)' : ''}`,
+    ``,
+    `| שלב | מודל בפועל |`,
+    `| --- | --- |`,
+    `| **כתיבה וסינתזה (Pass 1)** | \`${writerModel}\` |`,
+    `| **הגהה ועריכת לשון (Pass 2)** | \`${proofreaderModel}\` |`,
+    ``,
+    `### כותרות הגיליון:`,
+    ...stories.map((s, idx) => `${idx + 1}. **${s.title}** *(פער מציאות: ${s.gapScore}%)*`),
+    ``
+  ];
+  try {
+    fs.appendFileSync(summaryPath, lines.join('\n'), 'utf8');
+  } catch (_) {}
+}
+
 async function main() {
   const dryRun = process.argv.includes('--dry-run');
   const appUrl = (process.env.APP_URL || DEFAULT_APP_URL).replace(/\/+$/, '');
@@ -540,23 +576,29 @@ async function main() {
 
   const topThree = scan.clusters.slice(0, 3);
   let stories;
+  let writerModel = 'rss-fallback';
+  let proofreaderModel = 'deterministic-only';
 
   if (process.env.GEMINI_API_KEY) {
     const apiKey = process.env.GEMINI_API_KEY.trim();
     try {
       const candidateModels = await resolveRankedGeminiModels(apiKey);
       console.log('[Marah Kfula] Pass 1: Synthesizing 3 Dual Mirror stories...');
-      stories = await synthesizeWithGemini(
+      const synthResult = await synthesizeWithGemini(
         topThree,
         scan.worldArticles || [],
         editionDay,
         candidateModels,
         apiKey
       );
+      stories = synthResult.stories;
+      writerModel = synthResult.modelId;
 
       try {
         console.log('[Marah Kfula] Pass 2: Running dedicated Hebrew newspaper proofreading pass...');
-        stories = await proofreadStoriesWithGemini(stories, candidateModels, apiKey);
+        const proofResult = await proofreadStoriesWithGemini(stories, candidateModels, apiKey);
+        stories = proofResult.stories;
+        proofreaderModel = proofResult.modelId;
       } catch (proofErr) {
         console.warn(
           '[Marah Kfula] AI proofreading pass warning (continuing with deterministic sanitizer):',
@@ -577,10 +619,19 @@ async function main() {
     stories = buildFallbackStoriesFromClusters(topThree, editionDay);
   }
 
-  stories = sanitizeStoriesDeterministically(stories);
+  stories = sanitizeStoriesDeterministically(stories).map((s) => ({
+    ...s,
+    generatedByModel: writerModel,
+    proofreadByModel: proofreaderModel
+  }));
+
+  writeGithubStepSummary(editionDay, writerModel, proofreaderModel, stories, dryRun);
 
   if (dryRun) {
-    console.log('[Marah Kfula] Dry-run complete. Generated stories:', stories.map((s) => s.title));
+    console.log(
+      `[Marah Kfula] Dry-run complete (writer=${writerModel}, proofreader=${proofreaderModel}). Stories:`,
+      stories.map((s) => s.title)
+    );
     return;
   }
 
@@ -594,6 +645,8 @@ async function main() {
     body: JSON.stringify({
       editionDay,
       editionHebrewDay,
+      generatedByModel: writerModel,
+      proofreadByModel: proofreaderModel,
       stories
     })
   });
@@ -606,7 +659,7 @@ async function main() {
   }
 
   console.log(
-    `[Marah Kfula] Published ${publishBody.publishedIds?.length || 0} stories for ${editionDay} (pruned ${publishBody.prunedCount || 0} stories older than 30 days).`
+    `[Marah Kfula] Published ${publishBody.publishedIds?.length || 0} stories for ${editionDay} [writer=${writerModel}, proofreader=${proofreaderModel}] (pruned ${publishBody.prunedCount || 0} stories older than 30 days).`
   );
 }
 

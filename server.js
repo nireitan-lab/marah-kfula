@@ -447,6 +447,8 @@ app.get('/api/stories', async (req, res) => {
       cutoffDay,
       editionTitle: `מהדורת סוף היום · ${formatHebrewGregorianDate(selectedDay)}`,
       editionHebrewDay,
+      generatedByModel: dayStories[0]?.generatedByModel || null,
+      proofreadByModel: dayStories[0]?.proofreadByModel || null,
       availableDays,
       stories: dayStories
     });
@@ -729,6 +731,16 @@ app.post('/api/cron/publish-edition', async (req, res) => {
         ...(worldFeed ? { worldFeed } : {}),
         commonGround: cleanHebrewEditorialText(item.commonGround).slice(0, 1200),
         shabbatQuestion: cleanHebrewEditorialText(item.shabbatQuestion).slice(0, 600),
+        generatedByModel: String(
+          item.generatedByModel || req.body?.generatedByModel || ''
+        )
+          .trim()
+          .slice(0, 80),
+        proofreadByModel: String(
+          item.proofreadByModel || req.body?.proofreadByModel || ''
+        )
+          .trim()
+          .slice(0, 80),
         publishedBy: authResult.actor,
         createdAt: now,
         updatedAt: now

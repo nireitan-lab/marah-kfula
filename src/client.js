@@ -939,6 +939,23 @@ async function loadPublicStories(explicitDay) {
       selectedStoryId = storiesState[0].id;
     }
 
+    const modelBadge = document.getElementById('editor-model-badge');
+    const modelDot = document.getElementById('editor-model-dot');
+    const genModel = data.generatedByModel || storiesState[0]?.generatedByModel || '';
+    const proofModel = data.proofreadByModel || storiesState[0]?.proofreadByModel || '';
+    if (modelBadge) {
+      if (genModel) {
+        modelBadge.textContent =
+          proofModel && proofModel !== genModel
+            ? `מודל גיליון: ${genModel} (הגהה: ${proofModel})`
+            : `מודל גיליון: ${genModel}`;
+        modelDot?.classList.remove('hidden');
+      } else {
+        modelBadge.textContent = '';
+        modelDot?.classList.add('hidden');
+      }
+    }
+
     syncBrowserUrl();
     renderArchiveNavigator();
     renderStories();
