@@ -655,16 +655,26 @@ function renderStories() {
     )
     .join('');
 
-  const factsHtml = (story.agreedFacts || [])
-    .map(
-      (fact, factIdx) => `
-      <p class="news-fact-paragraph">
-        <span class="fact-hebrew-letter">${HEBREW_LETTERS[factIdx] || factIdx + 1}.</span>
-        ${escapeHtml(fact)}
-      </p>
-    `
-    )
+  const rawFacts = story.agreedFacts || [];
+  const midFactIdx = Math.ceil(rawFacts.length / 2);
+  const renderFactItem = (fact, factIdx) => `
+    <p class="news-fact-paragraph">
+      <span class="fact-hebrew-letter">${HEBREW_LETTERS[factIdx] || factIdx + 1}.</span>
+      ${escapeHtml(fact)}
+    </p>
+  `;
+  const rightColFactsHtml = rawFacts
+    .slice(0, midFactIdx)
+    .map((fact, idx) => renderFactItem(fact, idx))
     .join('');
+  const leftColFactsHtml = rawFacts
+    .slice(midFactIdx)
+    .map((fact, idx) => renderFactItem(fact, midFactIdx + idx))
+    .join('');
+  const factsHtml =
+    leftColFactsHtml.length > 0
+      ? `<div class="newspaper-fact-col">${rightColFactsHtml}</div><div class="newspaper-fact-col">${leftColFactsHtml}</div>`
+      : `<div class="newspaper-fact-col">${rightColFactsHtml}</div>`;
 
   const otherStories = visibleStories
     .map((s, idx) => ({ story: s, idx }))

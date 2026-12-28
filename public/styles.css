@@ -613,21 +613,30 @@ a:hover {
   gap: 0;
 }
 
-.news-fact-paragraph {
-  padding: 4px 18px;
+.newspaper-fact-col {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.newspaper-fact-col:first-child {
+  padding-left: 18px;
   border-left: 1px solid var(--rule-light);
+}
+
+.newspaper-fact-col:last-child {
+  padding-right: 18px;
+}
+
+.newspaper-fact-col:only-child {
+  padding-left: 0;
+  padding-right: 0;
+  border-left: none;
+}
+
+.news-fact-paragraph {
   font-size: 1.01rem;
   line-height: 1.66;
-  margin-bottom: 10px;
-}
-
-.news-fact-paragraph:nth-child(odd) {
-  padding-right: 0;
-}
-
-.news-fact-paragraph:nth-child(even) {
-  border-left: none;
-  padding-left: 0;
 }
 
 .fact-hebrew-letter {
@@ -1553,7 +1562,11 @@ a:hover {
   .desk-row-title {
     grid-template-columns: 1fr;
   }
-  .news-fact-paragraph,
+  .newspaper-two-cols {
+    gap: 10px;
+  }
+  .newspaper-fact-col:first-child,
+  .newspaper-fact-col:last-child,
   .gap-drawer-col {
     border-left: none;
     padding-left: 0;
