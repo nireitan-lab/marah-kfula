@@ -298,20 +298,17 @@ function sanitizeStoriesDeterministically(stories) {
 const fs = require('fs');
 
 async function resolveRankedGeminiModels(apiKey) {
-  const preferredFrontier = [
+  const preferredModels = [
     process.env.GEMINI_MODEL,
-    'gemini-4-carbon',
-    'gemini-4-neon',
-    'gemini-3.1-pro-preview',
+    'gemini-4-helium',
+    'gemini-helium',
+    'gemini-4-hydrogen',
     'gemini-3.8-flash',
     'gemini-3.7-flash',
-    'gemini-3.6-flash',
     'gemini-3.5-flash',
-    'gemini-3-flash-preview',
-    'gemini-3-flash'
+    'gemini-3-flash-preview'
   ].filter(Boolean);
   const discoveredFull = [];
-  const discoveredLite = [];
 
   try {
     const listRes = await fetch(
@@ -324,33 +321,24 @@ async function resolveRankedGeminiModels(apiKey) {
           (m) =>
             Array.isArray(m.supportedGenerationMethods) &&
             m.supportedGenerationMethods.includes('generateContent') &&
-            /^models\/gemini-[345]/i.test(m.name || '') &&
-            !/tts|image|audio|live|embedding|robotics|computer-use|transcribe|customtools|aqa/i.test(
+            /^models\/gemini-(helium|[345])/i.test(m.name || '') &&
+            !/lite|tts|image|audio|live|embedding|robotics|computer-use|transcribe|customtools|aqa|carbon|neon|argon|pro/i.test(
               m.name || ''
             )
         )
         .map((m) => m.name.replace(/^models\//, ''));
 
       for (const id of eligible) {
-        if (/lite/i.test(id)) {
-          discoveredLite.push(id);
-        } else {
-          discoveredFull.push(id);
-        }
+        discoveredFull.push(id);
       }
     }
   } catch (_) {}
 
   const merged = [];
-  for (const m of [
-    ...preferredFrontier,
-    ...discoveredFull,
-    'gemini-3.5-flash-lite',
-    ...discoveredLite
-  ]) {
+  for (const m of [...preferredModels, ...discoveredFull]) {
     if (m && !merged.includes(m)) merged.push(m);
   }
-  console.log(`[Marah Kfula] Ranked candidate Gemini models: ${merged.join(', ')}`);
+  console.log(`[Marah Kfula] Ranked candidate Gemini models (no-lite policy): ${merged.join(', ')}`);
   return merged;
 }
 
@@ -391,11 +379,12 @@ async function callGeminiJsonWithFallback(prompt, candidateModels, apiKey, tempe
     }
 
     const payload = await res.json();
+    const verifiedModel = payload?.modelVersion || modelId;
     const rawText = payload?.candidates?.[0]?.content?.parts?.[0]?.text || '';
     const cleaned = rawText.replace(/^```json\s*/i, '').replace(/\s*```$/i, '').trim();
     try {
       const parsed = JSON.parse(cleaned);
-      return { parsed, modelId };
+      return { parsed, modelId: verifiedModel };
     } catch (parseErr) {
       lastErr = new Error(`Gemini model ${modelId} returned malformed JSON: ${parseErr.message}`);
       console.warn(`[Marah Kfula] ${lastErr.message} — trying next available model...`);
