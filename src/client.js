@@ -1583,9 +1583,6 @@ function renderStories() {
       <div class="article-header-grid">
         <div>
           <div class="article-kicker-row">
-            <div class="rubric-kicker">
-              כתבה ${activeIdx + 1} מתוך ${total} · ${escapeHtml(story.category)} · ${escapeHtml(story.editionDate)}
-            </div>
             <div class="article-header-actions">
               <button
                 type="button"
@@ -1607,24 +1604,6 @@ function renderStories() {
           </div>
           <h2 class="article-main-headline">${escapeHtml(story.title)}</h2>
         </div>
-
-        <button
-          type="button"
-          id="gap-btn-${escapeHtml(story.id)}"
-          class="gap-stamp-btn"
-          data-gap-toggle="${escapeHtml(story.id)}"
-          aria-expanded="${isGapOpen ? 'true' : 'false'}"
-        >
-          <div class="gap-stamp-label">מדד פער המציאות</div>
-          <div class="gap-stamp-number">${Number(story.gapScore)}% · ${escapeHtml(story.gapLabel || 'פער גבוה')}</div>
-          <div class="gap-ink-bar">
-            <div class="gap-ink-fill" style="width:${Math.min(100, Number(story.gapScore) || 0)}%"></div>
-          </div>
-          <div class="gap-stamp-toggle-cue">
-            <span>למה ${Number(story.gapScore)}%? פירוט החישוב</span>
-            <span>${isGapOpen ? '▴' : '▾'}</span>
-          </div>
-        </button>
       </div>
 
       <!-- Inline Broadsheet Audio Narration Bar -->
@@ -1679,15 +1658,6 @@ function renderStories() {
         </div>
       </div>
 
-      <!-- Expandable 3-Column Print Breakdown of Reality Gap -->
-      <div id="gap-panel-${escapeHtml(story.id)}" class="gap-print-drawer ${isGapOpen ? '' : 'hidden'}">
-        <div class="gap-drawer-title">
-          <span>ניתוח פערי הסיקור (${Number(story.gapScore)}%)</span>
-          <span class="small-meta">השוואת הכותרות, הפתיחים והציטוטים בין העיתונים והערוצים</span>
-        </div>
-        <div class="gap-drawer-columns">${factorsHtml}</div>
-      </div>
-
       <!-- PART 1: AGREED DRY FACTS FIRST -->
       <section class="agreed-report-section" aria-label="הדיווח העובדתי המוסכם">
         <div class="section-overline">
@@ -1708,9 +1678,35 @@ function renderStories() {
 
       <!-- PART 2: DEFAULT SIDE-BY-SIDE DUAL COMPARISON (AVI & NOA) + SUBTLE BOTTOM EXTRA PERSPECTIVES BAR -->
       <section class="dual-mirror-section" aria-label="השוואה כפולה בין שני צידי המתרס">
-        <div class="section-overline">
+        <div class="section-overline dual-overline-with-gap">
           <h3>ב. אותו אירוע, שני עולמות — הפיד של אבי מול הפיד של נועה</h3>
-          <span class="small-meta">השוואה ישירה בין המסגור, השטחים המתים והציטוטים בכל צד</span>
+          <button
+            type="button"
+            id="gap-btn-${escapeHtml(story.id)}"
+            class="gap-stamp-btn gap-stamp-inline"
+            data-gap-toggle="${escapeHtml(story.id)}"
+            aria-expanded="${isGapOpen ? 'true' : 'false'}"
+            title="למה ${Number(story.gapScore)}%? פירוט החישוב"
+          >
+            <span class="gap-stamp-label">מדד פער המציאות</span>
+            <span class="gap-stamp-number">${Number(story.gapScore)}% · ${escapeHtml(story.gapLabel || 'פער גבוה')}</span>
+            <span class="gap-ink-bar">
+              <span class="gap-ink-fill" style="width:${Math.min(100, Number(story.gapScore) || 0)}%"></span>
+            </span>
+            <span class="gap-stamp-toggle-cue">
+              <span>פירוט</span>
+              <span>${isGapOpen ? '▴' : '▾'}</span>
+            </span>
+          </button>
+        </div>
+
+        <!-- Expandable 3-Column Breakdown of Reality Gap -->
+        <div id="gap-panel-${escapeHtml(story.id)}" class="gap-print-drawer ${isGapOpen ? '' : 'hidden'}">
+          <div class="gap-drawer-title">
+            <span>ניתוח פערי הסיקור (${Number(story.gapScore)}%)</span>
+            <span class="small-meta">השוואת הכותרות, הפתיחים והציטוטים בין העיתונים והערוצים</span>
+          </div>
+          <div class="gap-drawer-columns">${factorsHtml}</div>
         </div>
 
         <div class="persona-exposure-dual">

@@ -21,6 +21,7 @@ on:
           - 'sunday'
           - 'shabbat'
           - 'audio-only'
+          - 'rewrite-voice'
           - 'about-vo'
       dry_run:
         description: 'Run RSS scan, synthesis & audio check without publishing to Firestore'

@@ -319,9 +319,6 @@ This typically indicates that your device does not have a healthy Internet conne
       <div class="article-header-grid">
         <div>
           <div class="article-kicker-row">
-            <div class="rubric-kicker">
-              \u05DB\u05EA\u05D1\u05D4 ${a+1} \u05DE\u05EA\u05D5\u05DA ${c} \xB7 ${N(l.category)} \xB7 ${N(l.editionDate)}
-            </div>
             <div class="article-header-actions">
               <button
                 type="button"
@@ -343,24 +340,6 @@ This typically indicates that your device does not have a healthy Internet conne
           </div>
           <h2 class="article-main-headline">${N(l.title)}</h2>
         </div>
-
-        <button
-          type="button"
-          id="gap-btn-${N(l.id)}"
-          class="gap-stamp-btn"
-          data-gap-toggle="${N(l.id)}"
-          aria-expanded="${d?"true":"false"}"
-        >
-          <div class="gap-stamp-label">\u05DE\u05D3\u05D3 \u05E4\u05E2\u05E8 \u05D4\u05DE\u05E6\u05D9\u05D0\u05D5\u05EA</div>
-          <div class="gap-stamp-number">${Number(l.gapScore)}% \xB7 ${N(l.gapLabel||"\u05E4\u05E2\u05E8 \u05D2\u05D1\u05D5\u05D4")}</div>
-          <div class="gap-ink-bar">
-            <div class="gap-ink-fill" style="width:${Math.min(100,Number(l.gapScore)||0)}%"></div>
-          </div>
-          <div class="gap-stamp-toggle-cue">
-            <span>\u05DC\u05DE\u05D4 ${Number(l.gapScore)}%? \u05E4\u05D9\u05E8\u05D5\u05D8 \u05D4\u05D7\u05D9\u05E9\u05D5\u05D1</span>
-            <span>${d?"\u25B4":"\u25BE"}</span>
-          </div>
-        </button>
       </div>
 
       <!-- Inline Broadsheet Audio Narration Bar -->
@@ -415,15 +394,6 @@ This typically indicates that your device does not have a healthy Internet conne
         </div>
       </div>
 
-      <!-- Expandable 3-Column Print Breakdown of Reality Gap -->
-      <div id="gap-panel-${N(l.id)}" class="gap-print-drawer ${d?"":"hidden"}">
-        <div class="gap-drawer-title">
-          <span>\u05E0\u05D9\u05EA\u05D5\u05D7 \u05E4\u05E2\u05E8\u05D9 \u05D4\u05E1\u05D9\u05E7\u05D5\u05E8 (${Number(l.gapScore)}%)</span>
-          <span class="small-meta">\u05D4\u05E9\u05D5\u05D5\u05D0\u05EA \u05D4\u05DB\u05D5\u05EA\u05E8\u05D5\u05EA, \u05D4\u05E4\u05EA\u05D9\u05D7\u05D9\u05DD \u05D5\u05D4\u05E6\u05D9\u05D8\u05D5\u05D8\u05D9\u05DD \u05D1\u05D9\u05DF \u05D4\u05E2\u05D9\u05EA\u05D5\u05E0\u05D9\u05DD \u05D5\u05D4\u05E2\u05E8\u05D5\u05E6\u05D9\u05DD</span>
-        </div>
-        <div class="gap-drawer-columns">${p}</div>
-      </div>
-
       <!-- PART 1: AGREED DRY FACTS FIRST -->
       <section class="agreed-report-section" aria-label="\u05D4\u05D3\u05D9\u05D5\u05D5\u05D7 \u05D4\u05E2\u05D5\u05D1\u05D3\u05EA\u05D9 \u05D4\u05DE\u05D5\u05E1\u05DB\u05DD">
         <div class="section-overline">
@@ -440,9 +410,35 @@ This typically indicates that your device does not have a healthy Internet conne
 
       <!-- PART 2: DEFAULT SIDE-BY-SIDE DUAL COMPARISON (AVI & NOA) + SUBTLE BOTTOM EXTRA PERSPECTIVES BAR -->
       <section class="dual-mirror-section" aria-label="\u05D4\u05E9\u05D5\u05D5\u05D0\u05D4 \u05DB\u05E4\u05D5\u05DC\u05D4 \u05D1\u05D9\u05DF \u05E9\u05E0\u05D9 \u05E6\u05D9\u05D3\u05D9 \u05D4\u05DE\u05EA\u05E8\u05E1">
-        <div class="section-overline">
+        <div class="section-overline dual-overline-with-gap">
           <h3>\u05D1. \u05D0\u05D5\u05EA\u05D5 \u05D0\u05D9\u05E8\u05D5\u05E2, \u05E9\u05E0\u05D9 \u05E2\u05D5\u05DC\u05DE\u05D5\u05EA \u2014 \u05D4\u05E4\u05D9\u05D3 \u05E9\u05DC \u05D0\u05D1\u05D9 \u05DE\u05D5\u05DC \u05D4\u05E4\u05D9\u05D3 \u05E9\u05DC \u05E0\u05D5\u05E2\u05D4</h3>
-          <span class="small-meta">\u05D4\u05E9\u05D5\u05D5\u05D0\u05D4 \u05D9\u05E9\u05D9\u05E8\u05D4 \u05D1\u05D9\u05DF \u05D4\u05DE\u05E1\u05D2\u05D5\u05E8, \u05D4\u05E9\u05D8\u05D7\u05D9\u05DD \u05D4\u05DE\u05EA\u05D9\u05DD \u05D5\u05D4\u05E6\u05D9\u05D8\u05D5\u05D8\u05D9\u05DD \u05D1\u05DB\u05DC \u05E6\u05D3</span>
+          <button
+            type="button"
+            id="gap-btn-${N(l.id)}"
+            class="gap-stamp-btn gap-stamp-inline"
+            data-gap-toggle="${N(l.id)}"
+            aria-expanded="${d?"true":"false"}"
+            title="\u05DC\u05DE\u05D4 ${Number(l.gapScore)}%? \u05E4\u05D9\u05E8\u05D5\u05D8 \u05D4\u05D7\u05D9\u05E9\u05D5\u05D1"
+          >
+            <span class="gap-stamp-label">\u05DE\u05D3\u05D3 \u05E4\u05E2\u05E8 \u05D4\u05DE\u05E6\u05D9\u05D0\u05D5\u05EA</span>
+            <span class="gap-stamp-number">${Number(l.gapScore)}% \xB7 ${N(l.gapLabel||"\u05E4\u05E2\u05E8 \u05D2\u05D1\u05D5\u05D4")}</span>
+            <span class="gap-ink-bar">
+              <span class="gap-ink-fill" style="width:${Math.min(100,Number(l.gapScore)||0)}%"></span>
+            </span>
+            <span class="gap-stamp-toggle-cue">
+              <span>\u05E4\u05D9\u05E8\u05D5\u05D8</span>
+              <span>${d?"\u25B4":"\u25BE"}</span>
+            </span>
+          </button>
+        </div>
+
+        <!-- Expandable 3-Column Breakdown of Reality Gap -->
+        <div id="gap-panel-${N(l.id)}" class="gap-print-drawer ${d?"":"hidden"}">
+          <div class="gap-drawer-title">
+            <span>\u05E0\u05D9\u05EA\u05D5\u05D7 \u05E4\u05E2\u05E8\u05D9 \u05D4\u05E1\u05D9\u05E7\u05D5\u05E8 (${Number(l.gapScore)}%)</span>
+            <span class="small-meta">\u05D4\u05E9\u05D5\u05D5\u05D0\u05EA \u05D4\u05DB\u05D5\u05EA\u05E8\u05D5\u05EA, \u05D4\u05E4\u05EA\u05D9\u05D7\u05D9\u05DD \u05D5\u05D4\u05E6\u05D9\u05D8\u05D5\u05D8\u05D9\u05DD \u05D1\u05D9\u05DF \u05D4\u05E2\u05D9\u05EA\u05D5\u05E0\u05D9\u05DD \u05D5\u05D4\u05E2\u05E8\u05D5\u05E6\u05D9\u05DD</span>
+          </div>
+          <div class="gap-drawer-columns">${p}</div>
         </div>
 
         <div class="persona-exposure-dual">

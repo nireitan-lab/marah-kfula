@@ -108,7 +108,7 @@ function parseCliMode() {
   const raw = (arg ? arg.slice('--mode='.length) : process.env.EDITION_MODE || 'auto')
     .trim()
     .toLowerCase();
-  if (['auto', 'daily', 'sunday', 'shabbat', 'audio-only'].includes(raw)) {
+  if (['auto', 'daily', 'sunday', 'shabbat', 'audio-only', 'rewrite-voice'].includes(raw)) {
     return raw;
   }
   return 'auto';
@@ -473,8 +473,15 @@ function buildSharedStorySchemaRules(displayDate, isShabbat = false) {
    - arabFeed (הפיד של ראמי - הזווית הערבית-ישראלית, לשון זכר): { outletsSummary, summary, blindspot, pain, quotes } — **שים לב לציטוטים של ראמי**: בדוק הן את arabArticles באשכולות והן את המאגר הכללי arabArticles למטה (שכולל כתבות בערבית ובעברית מאתרים כמו ערב 48 / عرب 48, פאנט / بانيت, מכאן / مكان, בוקרא / بكرا, אל-ערב / العرب, שיחה מקומית). אם יש שם כתבה או כתבות שעוסקות בנושא (או קשורות אליו ישירות), חובה לשבץ אותן ב-arabFeed.quotes עם ה-URL המקורי, לתרגם לעברית תקנית ומדויקת את headline ואת quote, ולכתוב את שם כלי התקשורת בעברית ב-outlet (למשל "ערב 48", "פאנט", "מכאן", "בוקרא", "אל-ערב", "שיחה מקומית"). ב-outletsSummary כתוב תמיד רשימה קצרה של שמות מקורות בלבד — לעולם אל תכתוב משפט התנצלות ארוך בתוך outletsSummary. אם הנושא כלל לא הופיע ב-arabArticles, החזר quotes: [].
    - worldFeed (הפיד של קלרה מפריז - מבט מאירופה, לשון נקבה): **תנאי מחייב** — בדוק אם הנושא סוקר בפועל בתוך worldArticles (או בציטוטי החוץ המאומתים מהשבוע). אם כן, הפק אובייקט worldFeed הכולל את הזווית האירופית מבחוץ (outletsSummary, summary, blindspot, pain) ומערך quotes המתורגמים לעברית מתוך הכתבות המתאימות. **אם האירוע פנים-ישראלי ולא הופיע בסיקור הבינלאומי — החזר worldFeed: null כדי שהכפתור של קלרה לא יוצג בכתבה זו.**
    - בכל מערך quotes, כל פריט חייב להיות בדיוק במבנה: { "outlet": "שם כלי התקשורת", "stanceTag": "תגית קצרה על זווית המסגור", "headline": "כותרת הידיעה בעברית", "quote": "מובאה קצרה ונקייה בעברית מהתקציר ללא קודי HTML", "url": "כתובת ה-URL המקורית מהנתונים" }
-${synthesisInstruction}`;
+${synthesisInstruction}
+${PERSONA_VOICE_RULE}`;
 }
+
+const PERSONA_VOICE_RULE = `4. **קול הפידים (חובה מוחלטת)**: הדמויות (אבי, נועה, חני, ראמי, קלרה) אינן דוברות ואינן מייצגות עמדה — הן רק "נחשפות" לפיד שלהן. לכן השדות summary, blindspot ו-pain בכל פיד נכתבים **אך ורק בגוף שלישי או בלשון סתמית**, ומתארים את המציאות שהפיד מציג: מה מדווח, מה מודגש, מה נשמע, ממה מזהירים ומה כמעט לא מופיע.
+   - **אסור בהחלט גוף ראשון**: לא "אני", "אני רואה", "בעיניי", "לדעתי", "כואב לי", "אנחנו", "שלנו", "אני מודה", ולא פנייה אישית בשם הדמות.
+   - summary: תאר מה מוצג בפיד — למשל "בפיד מדווח ש...", "יש מאמץ של הדרג הממשלתי לשדר...", "הכותרות מדגישות את...", "הסיקור מציג את...".
+   - blindspot: תאר מה כמעט לא מופיע בפיד — למשל "כמעט לא מוזכר ש...", "מקבל משקל משני...", "הסיקור כמעט אינו עוסק ב...".
+   - pain: תאר את החשש או הכאב שהסיקור בפיד משקף — למשל "החשש המרכזי שעולה מהסיקור הוא...", "הכאב שמובע הוא ש...".`;
 
 async function synthesizeDailyOrSundayWithGemini(
   topClusters,
@@ -669,6 +676,7 @@ async function proofreadStoriesWithGemini(rawStories, candidateModels, apiKey) {
 2. שגיאות כתיב ומילים משובשות: תקן מילים לא קיימות או הטיות שגויות, ומילים חסרות פשר שנבחרו בטעות בהקשר המשפט.
 3. דקדוק, מין ומספר: תקן שגיאות התאמת מין ומספר בעברית וכפילויות מסורבלות. ודא התאמת מין הדמויות (אבי וראמי בלשון זכר; נועה, חני וקלרה בלשון נקבה).
 4. שמירה מוחלטת על המבנה והעובדות: אל תשנה את מבנה ה-JSON, אל תמחק שדות או ציטוטים, אל תשנה אף מזהה __URL_N__, ואל תטה את האיזון העיתונאי. ודא שכל score בתוך gapFactors הוא מספר בין 45 ל-98.
+5. קול הפידים: בשדות summary, blindspot ו-pain של כל הפידים (rightFeed, leftFeed, harediFeed, arabFeed, worldFeed) — אם מופיע גוף ראשון ("אני", "אני רואה", "בעיניי", "לדעתי", "כואב לי", "אנחנו", "שלנו") המר אותו לגוף שלישי או ללשון סתמית המתארת את מה שמוצג בפיד (למשל "אני רואה מאמץ של..." -> "יש מאמץ של..."; "כואב לי ש..." -> "הכאב שעולה מהסיקור הוא ש..."), תוך שמירה על התוכן.
 
 הגיליון להגהה:
 ${JSON.stringify({ stories: tokenizedStories }, null, 2)}
@@ -883,6 +891,133 @@ async function runAudioOnlyBackfill(appUrl, editionDay, dryRun) {
   );
 }
 
+async function runRewriteVoice(appUrl, editionDay, dryRun, skipAudio) {
+  console.log(`[Marah Kfula Voice] Rewriting persona feed voice for edition ${editionDay}...`);
+  if (!process.env.GEMINI_API_KEY) throw new Error('GEMINI_API_KEY is required for rewrite-voice');
+  const apiKey = process.env.GEMINI_API_KEY.trim();
+  const res = await fetch(`${appUrl}/api/stories?day=${encodeURIComponent(editionDay)}`, {
+    headers: { Accept: 'application/json' }
+  });
+  if (!res.ok) throw new Error(`Failed fetching stories for ${editionDay} (${res.status})`);
+  const data = await res.json();
+  const stories = Array.isArray(data.stories) ? data.stories : [];
+  if (!stories.length) throw new Error(`No published stories found for ${editionDay}`);
+
+  const feedKeys = ['rightFeed', 'leftFeed', 'harediFeed', 'arabFeed', 'worldFeed'];
+  const personaOf = {
+    rightFeed: 'אבי (לשון זכר)',
+    leftFeed: 'נועה (לשון נקבה)',
+    harediFeed: 'חני (לשון נקבה)',
+    arabFeed: 'ראמי (לשון זכר)',
+    worldFeed: 'קלרה (לשון נקבה)'
+  };
+  const payload = stories.map((s, idx) => {
+    const feeds = {};
+    for (const fk of feedKeys) {
+      if (s[fk] && s[fk].summary) {
+        feeds[fk] = {
+          persona: personaOf[fk],
+          summary: s[fk].summary,
+          blindspot: s[fk].blindspot || '',
+          pain: s[fk].pain || ''
+        };
+      }
+    }
+    return { index: idx, title: s.title, feeds };
+  });
+
+  const prompt = `אתה עורך הלשון הראשי של "מראה כפולה".
+לפניך טקסטי הפידים של הדמויות בכתבות הגיליון. חלקם נכתבו בטעות בגוף ראשון, כאילו הדמות מביעה עמדה.
+שכתב כל שדה summary, blindspot ו-pain כך שיתאר את המציאות שהדמות נחשפה אליה בפיד שלה — מה מדווח, מה מודגש, מה נשמע ומה כמעט לא מופיע — ולא כעמדה אישית שלה.
+
+${PERSONA_VOICE_RULE}
+
+כללים נוספים:
+- שמור על כל התוכן, העובדות, השמות והאיזון. אל תוסיף מידע חדש ואל תקצר משמעותית.
+- עברית עיתונאית תקנית ורהוטה, ללא אימוג'ים.
+- אל תשנה את index או את מפתחות הפידים.
+
+הטקסטים:
+${JSON.stringify({ stories: payload }, null, 2)}
+
+החזר JSON תקין בלבד במבנה: { "stories": [ { "index": 0, "feeds": { "rightFeed": { "summary": "...", "blindspot": "...", "pain": "..." }, ... } }, ... ] }`;
+
+  const candidateModels = await resolveRankedGeminiModels(apiKey);
+  const { parsed, modelId } = await callGeminiJsonWithFallback(prompt, candidateModels, apiKey, 0.15);
+  if (!parsed || !Array.isArray(parsed.stories)) {
+    throw new Error(`Voice rewrite (${modelId}) returned no stories array`);
+  }
+
+  const updated = stories.map((s) => JSON.parse(JSON.stringify(s)));
+  for (const item of parsed.stories) {
+    const target = updated[Number(item?.index)];
+    if (!target || !item.feeds) continue;
+    for (const fk of feedKeys) {
+      const nf = item.feeds[fk];
+      if (!target[fk] || !nf) continue;
+      for (const field of ['summary', 'blindspot', 'pain']) {
+        if (typeof nf[field] === 'string' && nf[field].trim().length > 20) {
+          target[fk][field] = nf[field].trim();
+        }
+      }
+    }
+  }
+
+  const firstPersonRe = /(^|[\s"״(])(אני|אנחנו|בעיניי|לדעתי|שלנו|לי|אותי)(?=[\s,.;:!?"״)]|$)/;
+  const leftovers = [];
+  updated.forEach((s, idx) => {
+    for (const fk of feedKeys) {
+      for (const field of ['summary', 'blindspot', 'pain']) {
+        const txt = s[fk]?.[field];
+        if (txt && firstPersonRe.test(txt)) leftovers.push(`${idx + 1}.${fk}.${field}: ${txt.slice(0, 90)}`);
+      }
+    }
+  });
+  if (leftovers.length) {
+    console.warn('[Marah Kfula Voice] Possible first-person leftovers:\n' + leftovers.join('\n'));
+  }
+
+  const cleaned = sanitizeStoriesDeterministically(updated);
+  console.log(`[Marah Kfula Voice] Rewrite completed with model ${modelId}. Sample:`, cleaned[0]?.rightFeed?.summary);
+
+  if (dryRun) {
+    console.log(JSON.stringify(cleaned.map((s) => feedKeys.map((fk) => s[fk] && { fk, summary: s[fk].summary, blindspot: s[fk].blindspot, pain: s[fk].pain })), null, 2));
+    return;
+  }
+
+  const bearerToken = await acquirePublishBearerToken();
+  const publishRes = await fetch(`${appUrl}/api/cron/publish-edition`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${bearerToken}` },
+    body: JSON.stringify({
+      editionDay,
+      editionType: data.editionType || (cleaned.length > 3 ? 'shabbat' : 'daily'),
+      editionHebrewDay: data.editionHebrewDay,
+      generatedByModel: data.generatedByModel,
+      proofreadByModel: modelId,
+      stories: cleaned
+    })
+  });
+  const publishBody = await publishRes.json().catch(() => ({}));
+  if (!publishRes.ok) {
+    throw new Error(`Failed republishing (${publishRes.status}): ${publishBody.error || JSON.stringify(publishBody)}`);
+  }
+  const publishedIds = Array.isArray(publishBody.publishedIds) ? publishBody.publishedIds : [];
+  console.log(`[Marah Kfula Voice] Republished ${publishedIds.length} stories for ${editionDay}.`);
+
+  if (!skipAudio && publishedIds.length) {
+    const count = await synthesizeAndUploadPrebuiltAudio({
+      appUrl,
+      bearerToken: null,
+      editionDay,
+      storyIds: publishedIds,
+      stories: cleaned.slice(0, publishedIds.length),
+      dryRun: false
+    });
+    console.log(`[Marah Kfula Voice] Rebuilt audio ${count}/${publishedIds.length}.`);
+  }
+}
+
 async function main() {
   const dryRun = process.argv.includes('--dry-run');
   const skipAudio = process.argv.includes('--skip-audio');
@@ -892,6 +1027,11 @@ async function main() {
 
   if (cliMode === 'audio-only') {
     await runAudioOnlyBackfill(appUrl, editionDay, dryRun);
+    return;
+  }
+
+  if (cliMode === 'rewrite-voice') {
+    await runRewriteVoice(appUrl, editionDay, dryRun, skipAudio);
     return;
   }
 
