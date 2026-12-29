@@ -1251,25 +1251,25 @@ function renderExtraPerspectivesSection(story) {
   `;
 }
 
+function formatCompactShortYearDate(dayIso) {
+  const [y, m, d] = String(dayIso || '').split('-');
+  if (!y || !m || !d) return dayIso || '';
+  return `${Number(d)}.${Number(m)}.${String(y).slice(-2)}`;
+}
+
 function renderArchiveNavigator() {
   const headerEl = document.querySelector('.broadsheet-header');
   const shabbatRibbon = document.getElementById('masthead-shabbat-ribbon');
-  const dateStamp = document.getElementById('edition-date-label');
-  const hebrewStamp = document.getElementById('edition-hebrew-date');
-  const indexKicker = document.getElementById('edition-index-kicker');
+  const consolidatedDateEl = document.getElementById('consolidated-edition-date');
   const prevBtn = document.getElementById('prev-edition-btn');
   const nextBtn = document.getElementById('next-edition-btn');
   const calTrigger = document.getElementById('toggle-calendar-btn');
-  const calLabel = document.getElementById('archive-current-label');
   const calChevron = document.getElementById('calendar-chevron');
   const latestBtn = document.getElementById('jump-latest-edition-btn');
   const drawer = document.getElementById('archive-calendar-drawer');
   const rangeLabel = document.getElementById('calendar-range-label');
   const gridEl = document.getElementById('archive-calendar-grid');
   const quickEl = document.getElementById('archive-editions-quicklist');
-
-  if (dateStamp && editionTitleState) dateStamp.textContent = editionTitleState;
-  if (hebrewStamp && editionHebrewDayState) hebrewStamp.textContent = editionHebrewDayState;
 
   const byDayMap = new Map(availableDaysState.map((d) => [d.day, d]));
   const currentMeta = byDayMap.get(selectedEditionDay);
@@ -1280,6 +1280,7 @@ function renderArchiveNavigator() {
 
   if (headerEl) {
     headerEl.classList.toggle('is-shabbat-edition', isShabbatEdition);
+    headerEl.classList.toggle('is-about-view', currentViewMode === 'about');
   }
   if (shabbatRibbon) {
     shabbatRibbon.classList.toggle('hidden', !isShabbatEdition);
@@ -1288,14 +1289,30 @@ function renderArchiveNavigator() {
     }
   }
 
-  if (indexKicker) {
-    if (isShabbatEdition) {
-      indexKicker.textContent = `גיליון מיוחד לשבת · בחרו כתבה מתוך ${countLabel} כתבות השבוע הבולטות והמקטבות ביותר:`;
-    } else if (isLatest) {
-      indexKicker.textContent = `בחרו כתבה לקריאה מתוך ${countLabel} הכתבות המהותיות בגיליון היום:`;
-    } else {
-      indexKicker.textContent = `בחרו כתבה לקריאה מתוך ${countLabel} הכתבות בגיליון ${currentMeta ? currentMeta.dateLabel : selectedEditionDay}:`;
-    }
+  if (consolidatedDateEl) {
+    const rawHeb =
+      editionHebrewDayState ||
+      currentMeta?.hebrewDay ||
+      (isShabbatEdition ? 'גיליון מיוחד לשבת' : 'גיליון יומי');
+    const normalizedHeb = rawHeb.replace(/\s*·\s*/, ', ');
+    const gregFull =
+      currentMeta?.dateLabel ||
+      (editionTitleState.includes('·')
+        ? editionTitleState.split('·').pop().trim()
+        : storiesState[0]?.editionDate || selectedEditionDay);
+    const fullLine = gregFull ? `${normalizedHeb} · ${gregFull}` : normalizedHeb;
+
+    const compactHeb = normalizedHeb
+      .replace(/\s+ה׳תש[א-ת״"']+/g, '')
+      .replace(/^גיליון מיוחד לשבת/, 'גיליון שבת');
+    const compactGreg = selectedEditionDay
+      ? formatCompactShortYearDate(selectedEditionDay)
+      : gregFull;
+    const compactLine = compactGreg ? `${compactHeb} · ${compactGreg}` : compactHeb;
+
+    consolidatedDateEl.innerHTML =
+      `<span class="date-full-span">${escapeHtml(fullLine)}</span>` +
+      `<span class="date-compact-span">${escapeHtml(compactLine)}</span>`;
   }
 
   // Available days are sorted newest-first: older day has higher index, newer day has lower index
@@ -1314,38 +1331,26 @@ function renderArchiveNavigator() {
   if (prevBtn) {
     prevBtn.disabled = !olderDayObj;
     prevBtn.dataset.targetDay = olderDayObj ? olderDayObj.day : '';
-    if (olderDayObj) {
-      const olderLabel = isDayEntryShabbat(olderDayObj) ? 'גיליון שבת קודם' : 'גיליון קודם';
-      prevBtn.textContent = `→ ${olderLabel} (${formatShortDayMonth(olderDayObj.day)})`;
-    } else {
-      prevBtn.textContent = '→ גיליון קודם';
-    }
+    const olderTitle = olderDayObj
+      ? `${isDayEntryShabbat(olderDayObj) ? 'גיליון שבת קודם' : 'גיליון קודם'} (${formatShortDayMonth(olderDayObj.day)})`
+      : 'אין גיליון קודם בחלון 30 הימים';
+    prevBtn.title = olderTitle;
+    prevBtn.setAttribute('aria-label', olderTitle);
   }
 
   if (nextBtn) {
     nextBtn.disabled = !newerDayObj;
     nextBtn.dataset.targetDay = newerDayObj ? newerDayObj.day : '';
-    if (newerDayObj) {
-      const newerLabel = isDayEntryShabbat(newerDayObj) ? 'גיליון שבת הבא' : 'גיליון הבא';
-      nextBtn.textContent = `${newerLabel} (${formatShortDayMonth(newerDayObj.day)}) ←`;
-    } else {
-      nextBtn.textContent = 'גיליון הבא ←';
-    }
+    const newerTitle = newerDayObj
+      ? `${isDayEntryShabbat(newerDayObj) ? 'גיליון שבת הבא' : 'גיליון הבא'} (${formatShortDayMonth(newerDayObj.day)})`
+      : 'זהו הגיליון האחרון';
+    nextBtn.title = newerTitle;
+    nextBtn.setAttribute('aria-label', newerTitle);
   }
 
   if (calTrigger) {
     calTrigger.setAttribute('aria-expanded', calendarOpen ? 'true' : 'false');
     calTrigger.classList.toggle('is-shabbat-active', isShabbatEdition);
-  }
-  if (calLabel) {
-    const activeDateStr = currentMeta ? currentMeta.dateLabel : selectedEditionDay;
-    if (isShabbatEdition && activeDateStr) {
-      calLabel.innerHTML = `<span class="trigger-shabbat-tag">גיליון מיוחד לשבת</span> <span>יומן גיליונות · ${escapeHtml(activeDateStr)}</span>`;
-    } else {
-      calLabel.textContent = activeDateStr
-        ? `יומן גיליונות (30 יום) · ${activeDateStr}`
-        : 'יומן גיליונות (30 יום)';
-    }
   }
   if (calChevron) {
     calChevron.textContent = calendarOpen ? '▴' : '▾';
@@ -1469,10 +1474,7 @@ function renderStories() {
   }
 
   const total = visibleStories.length;
-  if (counterEl) {
-    counterEl.textContent = `מוצגת כעת: כתבה ${activeIdx + 1} מתוך ${total}`;
-  }
-
+  jumpContainer.classList.toggle('is-shabbat-index', isShabbatEdition);
   jumpContainer.innerHTML = visibleStories
     .map((s, i) => {
       const isActive = i === activeIdx;
@@ -1484,22 +1486,9 @@ function renderStories() {
           id="story-tab-${escapeHtml(s.id)}"
           class="story-tab-card ${isActive ? 'is-active' : ''}"
           data-select-story="${escapeHtml(s.id)}"
+          title="${escapeHtml(s.title)}"
         >
-          <div class="story-tab-top">
-            <span class="story-tab-num">כתבה ${i + 1} מתוך ${total}</span>
-            <span class="story-tab-gap">פער מציאות ${Number(s.gapScore)}%</span>
-          </div>
-          <div class="story-tab-body">
-            <span class="story-tab-cat">${escapeHtml(s.category)}</span>
-            <span class="story-tab-headline">${escapeHtml(s.title)}</span>
-          </div>
-          <div class="story-tab-cta">
-            ${
-              isActive
-                ? `<span class="story-tab-status-active">● פתוחה כעת לקריאה</span>`
-                : `<span class="story-tab-status-idle">לחצו לפתיחת הכתבה ↓</span>`
-            }
-          </div>
+          <span class="story-tab-headline">${escapeHtml(s.title)}</span>
         </button>
       `;
     })
@@ -1705,13 +1694,17 @@ function renderStories() {
           <h3>א. הדיווח העובדתי המוסכם</h3>
           <span class="small-meta">עובדות מתועדות המופיעות בכל כלי התקשורת מימין ומשמאל — ללא פרשנות</span>
         </div>
-        <div class="newspaper-two-cols">${factsHtml}</div>
-        ${
-          story.disputedFacts
-            ? `<div class="disputed-footnote"><strong>במחלוקת עובדתית:</strong> ${escapeHtml(story.disputedFacts)}</div>`
-            : ''
-        }
+        <div class="agreed-report-body">
+          <div class="newspaper-two-cols">${factsHtml}</div>
+          ${
+            story.disputedFacts
+              ? `<div class="disputed-footnote"><strong>במחלוקת עובדתית:</strong> ${escapeHtml(story.disputedFacts)}</div>`
+              : ''
+          }
+        </div>
       </section>
+
+      <div class="article-major-divider" aria-hidden="true"></div>
 
       <!-- PART 2: DEFAULT SIDE-BY-SIDE DUAL COMPARISON (AVI & NOA) + SUBTLE BOTTOM EXTRA PERSPECTIVES BAR -->
       <section class="dual-mirror-section" aria-label="השוואה כפולה בין שני צידי המתרס">
@@ -1727,6 +1720,8 @@ function renderStories() {
 
         ${renderExtraPerspectivesSection(story)}
       </section>
+
+      <div class="article-major-divider" aria-hidden="true"></div>
 
       <!-- PART 3: SYNTHESIS, HIGHLIGHTED QUESTION & SHARE / PRINT -->
       <footer class="synthesis-box">
