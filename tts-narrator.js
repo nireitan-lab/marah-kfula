@@ -252,14 +252,14 @@ function cs64Digest(dataBuf, digestBuf) {
 }
 
 function generateSecMsGecV2(explicitUnixSeconds) {
-  let ticks =
+  const unixSec =
     typeof explicitUnixSeconds === 'number'
-      ? explicitUnixSeconds
-      : Date.now() / 1000 + clockSkewSeconds;
-  ticks += WIN_EPOCH;
-  ticks -= ticks % 300;
-  const ticks100ns = Math.round(ticks * (S_TO_NS / 100));
-  const dataBuf = Buffer.from(`${ticks100ns}${TRUSTED_CLIENT_TOKEN}`, 'ascii');
+      ? Math.floor(explicitUnixSeconds)
+      : Math.floor(Date.now() / 1000 + clockSkewSeconds);
+  let ticks = BigInt(unixSec) + BigInt(WIN_EPOCH);
+  ticks -= ticks % 300n;
+  const ticks100ns = ticks * 10000000n;
+  const dataBuf = Buffer.from(`${ticks100ns.toString()}${TRUSTED_CLIENT_TOKEN}`, 'ascii');
   const digest = customSha256Digest(dataBuf);
   const [w0, w1] = cs64Digest(dataBuf, digest);
   const csBuf = Buffer.alloc(8);
@@ -289,93 +289,46 @@ function escapeXml(str) {
     .replace(/>/g, '&gt;');
 }
 
-function buildMaskedWsFrame(opcode, payloadBuf) {
-  const len = payloadBuf.length;
-  let headerLen = 2 + 4;
-  if (len >= 126 && len < 65536) headerLen += 2;
-  else if (len >= 65536) headerLen += 8;
-
-  const frame = Buffer.alloc(headerLen + len);
-  frame[0] = 0x80 | (opcode & 0x0f);
-  let offset = 2;
-  if (len < 126) {
-    frame[1] = 0x80 | len;
-  } else if (len < 65536) {
-    frame[1] = 0x80 | 126;
-    frame.writeUInt16BE(len, 2);
-    offset = 4;
-  } else {
-    frame[1] = 0x80 | 127;
-    frame.writeBigUInt64BE(BigInt(len), 2);
-    offset = 10;
-  }
-  const mask = crypto.randomBytes(4);
-  mask.copy(frame, offset);
-  offset += 4;
-  for (let i = 0; i < len; i += 1) {
-    frame[offset + i] = payloadBuf[i] ^ mask[i & 3];
-  }
-  return frame;
-}
-
-function synthesizeSingleChunkMp3(textChunk, onPacket = null, timeoutMs = 12000) {
+function synthesizeSingleChunkMp3(textChunk, onPacket = null, timeoutMs = 8500) {
   return new Promise((resolve, reject) => {
     const connId = crypto.randomUUID().replace(/-/g, '');
     const muid = crypto.randomBytes(16).toString('hex').toUpperCase();
-    const wsKey = crypto.randomBytes(16).toString('base64');
     const secGec = generateSecMsGecV2();
-    const reqPath =
-      `${BASE_PATH}?TrustedClientToken=${TRUSTED_CLIENT_TOKEN}` +
+    const url =
+      `wss://${BASE_HOST}${BASE_PATH}?TrustedClientToken=${TRUSTED_CLIENT_TOKEN}` +
       `&ConnectionId=${connId}&Sec-MS-GEC=${secGec}&Sec-MS-GEC-Version=${SEC_MS_GEC_VERSION}`;
 
     let settled = false;
-    const audioParts = [];
     let turnEnded = false;
-    let handshakeDone = false;
-    let recvBuf = Buffer.alloc(0);
-    let fragOpcode = 0;
-    let fragParts = [];
+    const audioParts = [];
+    let timer = null;
 
-    const sock = tls.connect(
-      {
-        host: BASE_HOST,
-        port: 443,
-        servername: BASE_HOST,
-        ALPNProtocols: ['http/1.1']
-      },
-      () => {
-        const reqLines = [
-          `GET ${reqPath} HTTP/1.1`,
-          `Host: ${BASE_HOST}`,
-          'Upgrade: websocket',
-          'Connection: Upgrade',
-          `Sec-WebSocket-Key: ${wsKey}`,
-          'Sec-WebSocket-Version: 13',
-          'Pragma: no-cache',
-          'Cache-Control: no-cache',
-          'Origin: chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold',
-          `User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${CHROMIUM_MAJOR_VERSION}.0.0.0 Safari/537.36 Edg/${CHROMIUM_MAJOR_VERSION}.0.0.0`,
-          'Accept-Language: en-US,en;q=0.9',
-          `Cookie: muid=${muid};`,
-          '',
-          ''
-        ];
-        sock.write(reqLines.join('\r\n'));
+    const ws = new WebSocket(url, {
+      headers: {
+        Pragma: 'no-cache',
+        'Cache-Control': 'no-cache',
+        Origin: 'chrome-extension://jdiccldimpdaibmpdkjnbmckianbfold',
+        'User-Agent': `Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${CHROMIUM_MAJOR_VERSION}.0.0.0 Safari/537.36 Edg/${CHROMIUM_MAJOR_VERSION}.0.0.0`,
+        'Accept-Encoding': 'gzip, deflate, br, zstd',
+        'Accept-Language': 'en-US,en;q=0.9',
+        Cookie: `muid=${muid};`
       }
-    );
+    });
+    ws.binaryType = 'arraybuffer';
 
     const finish = (err, result) => {
       if (settled) return;
       settled = true;
       clearTimeout(timer);
       try {
-        sock.destroy();
+        if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
+          ws.close();
+        }
       } catch (_) {}
       if (err) reject(err);
       else resolve(result);
     };
 
-    let timer = null;
     const resetWatchdog = () => {
       if (settled) return;
       clearTimeout(timer);
@@ -385,26 +338,36 @@ function synthesizeSingleChunkMp3(textChunk, onPacket = null, timeoutMs = 12000)
     };
     resetWatchdog();
 
-    const handleCompleteWsMessage = (opcode, msgBuf) => {
-      if (opcode === 0x8) {
-        if (turnEnded && audioParts.length > 0) {
-          finish(null, Buffer.concat(audioParts));
-        } else {
-          finish(new Error('TTS WebSocket closed before turn.end'));
-        }
-        return;
-      }
-      if (opcode === 0x9) {
-        sock.write(buildMaskedWsFrame(0xa, msgBuf));
-        return;
-      }
-      if (opcode === 0x1) {
-        const str = msgBuf.toString('utf8');
-        if (str.includes('Path:turn.end')) {
+    ws.onopen = () => {
+      resetWatchdog();
+      const ts = edgeTimestampString();
+      const configMsg =
+        `X-Timestamp:${ts}\r\n` +
+        'Content-Type:application/json; charset=utf-8\r\n' +
+        'Path:speech.config\r\n\r\n' +
+        '{"context":{"synthesis":{"audio":{"metadataoptions":{"sentenceBoundaryEnabled":"true","wordBoundaryEnabled":"false"},"outputFormat":"audio-24khz-48kbitrate-mono-mp3"}}}}\r\n';
+      ws.send(configMsg);
+
+      const ssml =
+        "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='en-US'>" +
+        `<voice name='${NARRATOR_VOICE}'>` +
+        `<prosody pitch='${NARRATOR_PITCH}' rate='${NARRATOR_RATE}' volume='${NARRATOR_VOLUME}'>` +
+        `${escapeXml(textChunk)}` +
+        '</prosody></voice></speak>';
+      const reqId = crypto.randomUUID().replace(/-/g, '');
+      const ssmlMsg =
+        `X-RequestId:${reqId}\r\n` +
+        'Content-Type:application/ssml+xml\r\n' +
+        `X-Timestamp:${edgeTimestampString()}Z\r\n` +
+        `Path:ssml\r\n\r\n${ssml}`;
+      ws.send(ssmlMsg);
+    };
+
+    ws.onmessage = (ev) => {
+      resetWatchdog();
+      if (typeof ev.data === 'string') {
+        if (ev.data.includes('Path:turn.end')) {
           turnEnded = true;
-          try {
-            sock.write(buildMaskedWsFrame(0x8, Buffer.alloc(0)));
-          } catch (_) {}
           if (audioParts.length > 0) {
             finish(null, Buffer.concat(audioParts));
           } else {
@@ -413,135 +376,38 @@ function synthesizeSingleChunkMp3(textChunk, onPacket = null, timeoutMs = 12000)
         }
         return;
       }
-      if (opcode === 0x2) {
-        if (msgBuf.length < 2) return;
-        const headerLen = msgBuf.readUInt16BE(0);
-        if (2 + headerLen > msgBuf.length) return;
-        const headerStr = msgBuf.subarray(2, 2 + headerLen).toString('utf8');
-        const audioData = msgBuf.subarray(2 + headerLen);
-        if (headerStr.includes('Path:audio') && headerStr.includes('audio/mpeg') && audioData.length > 0) {
-          const copy = Buffer.from(audioData);
-          audioParts.push(copy);
-          if (typeof onPacket === 'function') {
-            try {
-              onPacket(copy);
-            } catch (_) {}
-          }
+
+      const msgBuf = Buffer.from(ev.data);
+      if (msgBuf.length < 2) return;
+      const headerLen = msgBuf.readUInt16BE(0);
+      if (2 + headerLen > msgBuf.length) return;
+      const headerStr = msgBuf.subarray(2, 2 + headerLen).toString('utf8');
+      const audioData = msgBuf.subarray(2 + headerLen);
+      if (headerStr.includes('Path:audio') && audioData.length > 0) {
+        const copy = Buffer.from(audioData);
+        audioParts.push(copy);
+        if (typeof onPacket === 'function') {
+          try {
+            onPacket(copy);
+          } catch (_) {}
         }
       }
     };
 
-    const parseWsFrames = () => {
-      while (recvBuf.length >= 2 && !settled) {
-        const b0 = recvBuf[0];
-        const b1 = recvBuf[1];
-        const fin = (b0 & 0x80) !== 0;
-        const opcode = b0 & 0x0f;
-        const masked = (b1 & 0x80) !== 0;
-        let payloadLen = b1 & 0x7f;
-        let offset = 2;
-
-        if (payloadLen === 126) {
-          if (recvBuf.length < 4) return;
-          payloadLen = recvBuf.readUInt16BE(2);
-          offset = 4;
-        } else if (payloadLen === 127) {
-          if (recvBuf.length < 10) return;
-          payloadLen = Number(recvBuf.readBigUInt64BE(2));
-          offset = 10;
-        }
-        if (masked) offset += 4;
-        if (recvBuf.length < offset + payloadLen) return;
-
-        let payload = recvBuf.subarray(offset, offset + payloadLen);
-        if (masked) {
-          const maskKey = recvBuf.subarray(offset - 4, offset);
-          const unmasked = Buffer.alloc(payloadLen);
-          for (let i = 0; i < payloadLen; i += 1) {
-            unmasked[i] = payload[i] ^ maskKey[i & 3];
-          }
-          payload = unmasked;
-        } else {
-          payload = Buffer.from(payload);
-        }
-        recvBuf = recvBuf.subarray(offset + payloadLen);
-
-        if (opcode >= 0x8) {
-          handleCompleteWsMessage(opcode, payload);
-        } else if (opcode !== 0x0) {
-          if (fin) {
-            handleCompleteWsMessage(opcode, payload);
-          } else {
-            fragOpcode = opcode;
-            fragParts = [payload];
-          }
-        } else {
-          fragParts.push(payload);
-          if (fin) {
-            const full = Buffer.concat(fragParts);
-            const op = fragOpcode;
-            fragOpcode = 0;
-            fragParts = [];
-            handleCompleteWsMessage(op, full);
-          }
-        }
-      }
+    ws.onerror = (ev) => {
+      const msg = ev?.error?.message || ev?.message || 'TTS WebSocket error';
+      finish(new Error(msg));
     };
 
-    sock.on('data', (chunk) => {
-      resetWatchdog();
-      recvBuf = Buffer.concat([recvBuf, chunk]);
-      if (!handshakeDone) {
-        const sepIdx = recvBuf.indexOf('\r\n\r\n');
-        if (sepIdx === -1) return;
-        const headStr = recvBuf.subarray(0, sepIdx).toString('utf8');
-        recvBuf = recvBuf.subarray(sepIdx + 4);
-
-        const dateMatch = /^Date:\s*(.+)$/im.exec(headStr);
-        if (dateMatch) {
-          const srvTime = Date.parse(dateMatch[1].trim());
-          if (!Number.isNaN(srvTime)) {
-            clockSkewSeconds = srvTime / 1000 - Date.now() / 1000;
-          }
-        }
-        if (!/^HTTP\/1\.1 101 /i.test(headStr)) {
-          finish(new Error(`TTS handshake HTTP error: ${headStr.split('\r\n')[0]}`));
-          return;
-        }
-        handshakeDone = true;
-
-        const ts = edgeTimestampString();
-        const configMsg =
-          `X-Timestamp:${ts}\r\n` +
-          'Content-Type:application/json; charset=utf-8\r\n' +
-          'Path:speech.config\r\n\r\n' +
-          '{"context":{"synthesis":{"audio":{"metadataoptions":{"sentenceBoundaryEnabled":"true","wordBoundaryEnabled":"false"},"outputFormat":"audio-24khz-48kbitrate-mono-mp3"}}}}\r\n';
-        sock.write(buildMaskedWsFrame(0x1, Buffer.from(configMsg, 'utf8')));
-
-        const ssml =
-          "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='en-US'>" +
-          `<voice name='${NARRATOR_VOICE}'>` +
-          `<prosody pitch='${NARRATOR_PITCH}' rate='${NARRATOR_RATE}' volume='${NARRATOR_VOLUME}'>` +
-          `${escapeXml(textChunk)}` +
-          '</prosody></voice></speak>';
-        const reqId = crypto.randomUUID().replace(/-/g, '');
-        const ssmlMsg =
-          `X-RequestId:${reqId}\r\n` +
-          'Content-Type:application/ssml+xml\r\n' +
-          `X-Timestamp:${edgeTimestampString()}Z\r\n` +
-          `Path:ssml\r\n\r\n${ssml}`;
-        sock.write(buildMaskedWsFrame(0x1, Buffer.from(ssmlMsg, 'utf8')));
-      }
-      parseWsFrames();
-    });
-
-    sock.on('error', (err) => finish(err));
-    sock.on('end', () => {
+    ws.onclose = (ev) => {
       if (!settled) {
-        if (turnEnded && audioParts.length > 0) finish(null, Buffer.concat(audioParts));
-        else finish(new Error('TTS socket ended unexpectedly'));
+        if (turnEnded && audioParts.length > 0) {
+          finish(null, Buffer.concat(audioParts));
+        } else {
+          finish(new Error(`TTS WebSocket closed (${ev?.code || 0}) before turn.end`));
+        }
       }
-    });
+    };
   });
 }
 
@@ -560,7 +426,7 @@ async function synthesizeChunkWithRetry(textChunk, retries = 3, onPacket = null)
       if (streamedInAttempt || attempt >= retries) {
         break;
       }
-      await new Promise((r) => setTimeout(r, 900 * (attempt + 1)));
+      await new Promise((r) => setTimeout(r, 1200 * (attempt + 1)));
     }
   }
   throw lastErr;
@@ -644,21 +510,37 @@ function buildStoryNarrationChunks(story, extraKeys = []) {
     );
   }
 
-  // Pack into ~2-3 chunks of <= 2200 UTF-8 bytes so an entire article streams cleanly with minimal connections
-  const MAX_UTF8_BYTES = 2200;
-  const sentences = segments
+  // Pack into <= 380 UTF-8 byte sentence units (he-IL-AvriNeural synthesizes single-sentence
+  // units reliably with zero SSML multi-sentence stalls!)
+  const MAX_UTF8_BYTES = 380;
+  const rawSentences = segments
     .join(' ')
     .split(/(?<=[.!?])\s+/)
     .map((s) => s.trim())
     .filter(Boolean);
 
+  const units = [];
+  for (const sent of rawSentences) {
+    if (Buffer.byteLength(sent, 'utf8') <= MAX_UTF8_BYTES) {
+      units.push(sent);
+    } else {
+      const clauses = sent
+        .split(/(?<=[,:])\s+/)
+        .map((c) => c.trim())
+        .filter(Boolean);
+      for (const cl of clauses) {
+        units.push(cl);
+      }
+    }
+  }
+
   const packed = [];
   let cur = '';
-  for (const sent of sentences) {
-    const candidate = cur ? `${cur} ${sent}` : sent;
+  for (const unit of units) {
+    const candidate = cur ? `${cur} ${unit}` : unit;
     if (cur && Buffer.byteLength(candidate, 'utf8') > MAX_UTF8_BYTES) {
       packed.push(cur);
-      cur = sent;
+      cur = unit;
     } else {
       cur = candidate;
     }
@@ -693,7 +575,7 @@ async function getOrSynthesizeStoryAudioFile(story, extraKeys = []) {
       const buf = await synthesizeChunkWithRetry(chunks[i], 3);
       mp3Buffers.push(buf);
       if (i < chunks.length - 1) {
-        await new Promise((r) => setTimeout(r, 700));
+        await new Promise((r) => setTimeout(r, 220));
       }
     }
     const merged = Buffer.concat(mp3Buffers);
@@ -738,7 +620,7 @@ async function streamOrServeStoryAudio(story, extraKeys, req, res) {
     });
     collected.push(buf);
     if (i < chunks.length - 1) {
-      await new Promise((r) => setTimeout(r, 650));
+      await new Promise((r) => setTimeout(r, 220));
     }
   }
 
@@ -805,7 +687,252 @@ function tryApplyFfmpegWarmBassEq(rawMp3Buffer) {
   return rawMp3Buffer;
 }
 
+let cachedGeminiTtsModels = null;
+
+async function discoverGeminiTtsModels(apiKey) {
+  if (cachedGeminiTtsModels) return cachedGeminiTtsModels;
+  const preferred = [
+    process.env.GEMINI_TTS_MODEL,
+    'gemini-3.1-flash-tts-preview',
+    'gemini-2.5-flash-preview-tts',
+    'gemini-2.5-pro-preview-tts'
+  ].filter(Boolean);
+  const discovered = [];
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
+      { signal: AbortSignal.timeout(15000) }
+    );
+    if (res.ok) {
+      const data = await res.json();
+      for (const m of data.models || []) {
+        const name = String(m.name || '').replace(/^models\//, '');
+        if (
+          /tts/i.test(name) &&
+          Array.isArray(m.supportedGenerationMethods) &&
+          m.supportedGenerationMethods.includes('generateContent')
+        ) {
+          discovered.push(name);
+        }
+      }
+    }
+  } catch (_) {}
+
+  const merged = [];
+  for (const id of [...preferred, ...discovered]) {
+    if (id && !merged.includes(id)) merged.push(id);
+  }
+  cachedGeminiTtsModels = merged;
+  console.log(`[TTS Gemini] Candidate Gemini TTS models: ${merged.join(', ')}`);
+  return merged;
+}
+
+function buildFullStoryTranscript(story) {
+  const paragraphs = [];
+  paragraphs.push(
+    cleanTextForSpeech(
+      `מראה כפולה. ${story.category || 'חדשות היום'}. ${story.title}. מדד פער המציאות בין הפידים: ${Number(story.gapScore) || 75} אחוזים.`
+    )
+  );
+
+  const facts = Array.isArray(story.agreedFacts) ? story.agreedFacts.filter(Boolean) : [];
+  if (facts.length) {
+    const factsJoined = facts.map((f) => cleanTextForSpeech(f)).join(' ');
+    const disputed = story.disputedFacts
+      ? ` במחלוקת עובדתית: ${cleanTextForSpeech(story.disputedFacts)}`
+      : '';
+    paragraphs.push(`סעיף א. הדיווח העובדתי המוסכם. ${factsJoined}${disputed}`);
+  }
+
+  if (story.rightFeed?.summary) {
+    const r = story.rightFeed;
+    paragraphs.push(
+      cleanTextForSpeech(
+        `סעיף ב. אותו אירוע משני צידי המתרס. מה אבי רואה בפיד שלו מימין: ${r.summary} ` +
+          (r.blindspot ? `השטח המת בפיד שלו: ${r.blindspot} ` : '') +
+          (r.pain ? `ומה באמת כואב ומדאיג מתחת לכותרות: ${r.pain}` : '')
+      )
+    );
+  }
+
+  if (story.leftFeed?.summary) {
+    const l = story.leftFeed;
+    paragraphs.push(
+      cleanTextForSpeech(
+        `ומנגד, מה נועה רואה בפיד שלה מהמרכז שמאל: ${l.summary} ` +
+          (l.blindspot ? `השטח המת בפיד שלה: ${l.blindspot} ` : '') +
+          (l.pain ? `ומה באמת כואב ומדאיג מתחת לכותרות: ${l.pain}` : '')
+      )
+    );
+  }
+
+  if (story.commonGround || story.shabbatQuestion) {
+    paragraphs.push(
+      cleanTextForSpeech(
+        `סעיף ג. סביב שולחן השבת. ${story.commonGround || ''} ` +
+          (story.shabbatQuestion ? `והשאלה לשולחן השבת: ${story.shabbatQuestion}` : '')
+      )
+    );
+  }
+
+  return paragraphs.join('\n\n');
+}
+
+function convertGeminiInlineAudioToMasteredMp3(rawAudioBuf, mimeType) {
+  const { spawnSync } = require('child_process');
+  const isWav =
+    /^audio\/(wav|x-wav|wave)/i.test(mimeType) ||
+    (rawAudioBuf.length > 12 && rawAudioBuf.subarray(0, 4).toString('ascii') === 'RIFF');
+  const isMp3 =
+    /^audio\/(mp3|mpeg)/i.test(mimeType) ||
+    (rawAudioBuf.length > 4 &&
+      (rawAudioBuf.subarray(0, 3).toString('ascii') === 'ID3' ||
+        (rawAudioBuf[0] === 0xff && (rawAudioBuf[1] & 0xe0) === 0xe0)));
+
+  const rateMatch = /rate=(\d+)/i.exec(mimeType || '');
+  const sampleRate = rateMatch ? Number(rateMatch[1]) || 24000 : 24000;
+  const ext = isWav ? 'wav' : isMp3 ? 'mp3' : 'pcm';
+  const tmpIn = path.join(CACHE_DIR, `gem_tts_in_${process.pid}_${Date.now()}.${ext}`);
+  const tmpOut = path.join(CACHE_DIR, `gem_tts_out_${process.pid}_${Date.now()}.mp3`);
+
+  try {
+    fs.writeFileSync(tmpIn, rawAudioBuf);
+    const inputArgs =
+      ext === 'pcm' ? ['-f', 's16le', '-ar', String(sampleRate), '-ac', '1', '-i', tmpIn] : ['-i', tmpIn];
+    const res = spawnSync(
+      'ffmpeg',
+      [
+        '-y',
+        '-loglevel',
+        'error',
+        ...inputArgs,
+        '-af',
+        'equalizer=f=115:width_type=o:width=1.4:g=3.1,equalizer=f=3200:width_type=o:width=1.2:g=1.2',
+        '-ac',
+        '1',
+        '-ar',
+        '24000',
+        '-c:a',
+        'libmp3lame',
+        '-b:a',
+        '32k',
+        tmpOut
+      ],
+      { timeout: 45000 }
+    );
+    if (res.status !== 0 || !fs.existsSync(tmpOut) || fs.statSync(tmpOut).size < 1000) {
+      const stderr = res.stderr ? res.stderr.toString('utf8').slice(0, 240) : '';
+      throw new Error(`ffmpeg MP3 mastering failed (${res.status}): ${stderr}`);
+    }
+    return fs.readFileSync(tmpOut);
+  } finally {
+    try {
+      if (fs.existsSync(tmpIn)) fs.unlinkSync(tmpIn);
+    } catch (_) {}
+    try {
+      if (fs.existsSync(tmpOut)) fs.unlinkSync(tmpOut);
+    } catch (_) {}
+  }
+}
+
+async function synthesizeWithGeminiNativeTtsMp3(story, apiKey) {
+  const models = await discoverGeminiTtsModels(apiKey);
+  const transcript = buildFullStoryTranscript(story);
+  const prompt =
+    'הקרא את כתבת העיתון הבאה בעברית תקנית וברורה, בקול גברי עמוק, חם, רגוע וסמכותי של קריין חדשות תיעודי, בקצב מתון ובהטעמה טבעית עם הפסקות קצרות בין הסעיפים (הקרא אך ורק את הטקסט שלהלן ללא שום מילות פתיחה או סיום משלך):\n\n' +
+    transcript;
+
+  let lastErr = null;
+  for (const modelId of models) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      modelId
+    )}:generateContent`;
+
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      let res;
+      try {
+        res = await fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': apiKey
+          },
+          signal: AbortSignal.timeout(135000),
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: prompt }] }],
+            generationConfig: {
+              responseModalities: ['AUDIO'],
+              speechConfig: {
+                voiceConfig: {
+                  prebuiltVoiceConfig: {
+                    voiceName: 'Charon'
+                  }
+                }
+              }
+            }
+          })
+        });
+      } catch (netErr) {
+        lastErr = new Error(`Gemini TTS ${modelId} network error: ${netErr.message}`);
+        console.warn(`[TTS Gemini] ${lastErr.message} (attempt ${attempt}/2)`);
+        if (attempt < 2) {
+          await new Promise((r) => setTimeout(r, 4000));
+          continue;
+        }
+        break;
+      }
+
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        lastErr = new Error(`Gemini TTS ${modelId} HTTP ${res.status}: ${errText.slice(0, 220)}`);
+        if ((res.status === 429 || res.status === 503) && attempt < 2) {
+          const waitMs = res.status === 429 ? 22000 : 4500;
+          console.warn(`[TTS Gemini] ${lastErr.message} — waiting ${waitMs}ms before retry...`);
+          await new Promise((r) => setTimeout(r, waitMs));
+          continue;
+        }
+        console.warn(`[TTS Gemini] ${lastErr.message} — trying next TTS model...`);
+        break;
+      }
+
+      const payload = await res.json();
+      const parts = payload?.candidates?.[0]?.content?.parts || [];
+      const audioPart = parts.find((p) => p?.inlineData?.data);
+      if (!audioPart) {
+        lastErr = new Error(`Gemini TTS ${modelId} returned no inlineData audio`);
+        console.warn(`[TTS Gemini] ${lastErr.message} (attempt ${attempt}/2)`);
+        if (attempt < 2) {
+          await new Promise((r) => setTimeout(r, 3000));
+          continue;
+        }
+        break;
+      }
+
+      const rawBuf = Buffer.from(audioPart.inlineData.data, 'base64');
+      const mimeType = String(audioPart.inlineData.mimeType || 'audio/L16;rate=24000');
+      const mp3Buf = convertGeminiInlineAudioToMasteredMp3(rawBuf, mimeType);
+      console.log(
+        `[TTS Gemini] Synthesized & mastered ${story.id || 'story'} via ${modelId} (voice=Charon, ${(
+          mp3Buf.length / 1024
+        ).toFixed(1)} KB MP3)`
+      );
+      return mp3Buf;
+    }
+  }
+  throw lastErr || new Error('All Gemini TTS models failed');
+}
+
 async function synthesizeMasteredStoryMp3Buffer(story) {
+  const geminiKey = (process.env.GEMINI_API_KEY || '').trim();
+  if (geminiKey) {
+    try {
+      return await synthesizeWithGeminiNativeTtsMp3(story, geminiKey);
+    } catch (gemErr) {
+      console.warn(
+        `[TTS Gemini] Falling back to Edge TTS for ${story.id || 'story'}: ${gemErr.message}`
+      );
+    }
+  }
   const filePath = await getOrSynthesizeStoryAudioFile(story, []);
   const rawBuf = fs.readFileSync(filePath);
   return tryApplyFfmpegWarmBassEq(rawBuf);

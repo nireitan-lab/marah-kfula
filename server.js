@@ -269,7 +269,7 @@ function triggerBackgroundAudioWarmup() {
           console.log(
             `[TTS Pre-Warmer] Saved ready MP3 (${Math.round(mp3Buf.length / 1024)} KB) for ${story.id}`
           );
-          await new Promise((r) => setTimeout(r, 1200));
+          await new Promise((r) => setTimeout(r, 2500));
         } catch (warmErr) {
           console.warn(`[TTS Pre-Warmer] Skipped ${story.id}:`, warmErr.message);
         }
@@ -307,7 +307,7 @@ async function pruneOldEditions() {
     }
     for (const sid of prunedStoryIds) {
       batch.delete(adminDb.collection('storyAudio').doc(sid));
-      for (let c = 0; c < 4; c += 1) {
+      for (let c = 0; c < 8; c += 1) {
         batch.delete(adminDb.collection('storyAudioChunks').doc(`${sid}__${c}`));
       }
     }
@@ -860,7 +860,7 @@ app.post('/api/cron/publish-edition', async (req, res) => {
     for (const oldDoc of existingForDay.docs) {
       batch.delete(oldDoc.ref);
       batch.delete(adminDb.collection('storyAudio').doc(oldDoc.id));
-      for (let c = 0; c < 4; c += 1) {
+      for (let c = 0; c < 8; c += 1) {
         batch.delete(adminDb.collection('storyAudioChunks').doc(`${oldDoc.id}__${c}`));
       }
       try {

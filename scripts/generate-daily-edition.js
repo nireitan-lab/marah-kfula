@@ -388,45 +388,67 @@ async function callGeminiJsonWithFallback(prompt, candidateModels, apiKey, tempe
       modelId
     )}:generateContent?key=${encodeURIComponent(apiKey)}`;
 
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
-        generationConfig: {
-          temperature,
-          maxOutputTokens: 32768,
-          responseMimeType: 'application/json'
+    const maxTries = /helium/i.test(modelId) ? 2 : 1;
+    for (let attempt = 1; attempt <= maxTries; attempt += 1) {
+      let res;
+      try {
+        res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          signal: AbortSignal.timeout(110000),
+          body: JSON.stringify({
+            contents: [{ role: 'user', parts: [{ text: prompt }] }],
+            generationConfig: {
+              temperature,
+              maxOutputTokens: 32768,
+              responseMimeType: 'application/json'
+            }
+          })
+        });
+      } catch (netErr) {
+        lastErr = new Error(`Gemini model ${modelId} network/timeout error: ${netErr.message}`);
+        console.warn(`[Marah Kfula] ${lastErr.message} (attempt ${attempt}/${maxTries})`);
+        if (attempt < maxTries) {
+          await new Promise((r) => setTimeout(r, 3000));
+          continue;
         }
-      })
-    });
-
-    if (!res.ok) {
-      const txt = await res.text();
-      lastErr = new Error(`Gemini model ${modelId} returned ${res.status}: ${txt.slice(0, 240)}`);
-      if (
-        res.status === 404 ||
-        res.status === 403 ||
-        res.status === 400 ||
-        res.status === 429 ||
-        res.status === 503
-      ) {
-        console.warn(`[Marah Kfula] ${lastErr.message} — trying next available model...`);
-        continue;
+        break;
       }
-      throw lastErr;
-    }
 
-    const payload = await res.json();
-    const verifiedModel = payload?.modelVersion || modelId;
-    const rawText = payload?.candidates?.[0]?.content?.parts?.[0]?.text || '';
-    const cleaned = rawText.replace(/^```json\s*/i, '').replace(/\s*```$/i, '').trim();
-    try {
-      const parsed = JSON.parse(cleaned);
-      return { parsed, modelId: verifiedModel };
-    } catch (parseErr) {
-      lastErr = new Error(`Gemini model ${modelId} returned malformed JSON: ${parseErr.message}`);
-      console.warn(`[Marah Kfula] ${lastErr.message} — trying next available model...`);
+      if (!res.ok) {
+        const txt = await res.text().catch(() => '');
+        lastErr = new Error(`Gemini model ${modelId} returned ${res.status}: ${txt.slice(0, 240)}`);
+        if ((res.status === 503 || res.status === 429) && attempt < maxTries) {
+          console.warn(`[Marah Kfula] ${lastErr.message} — retrying ${modelId} in 3.5s...`);
+          await new Promise((r) => setTimeout(r, 3500));
+          continue;
+        }
+        if (
+          res.status === 404 ||
+          res.status === 403 ||
+          res.status === 400 ||
+          res.status === 429 ||
+          res.status === 503 ||
+          res.status >= 500
+        ) {
+          console.warn(`[Marah Kfula] ${lastErr.message} — trying next available model...`);
+          break;
+        }
+        throw lastErr;
+      }
+
+      const payload = await res.json();
+      const verifiedModel = payload?.modelVersion || modelId;
+      const rawText = payload?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      const cleaned = rawText.replace(/^```json\s*/i, '').replace(/\s*```$/i, '').trim();
+      try {
+        const parsed = JSON.parse(cleaned);
+        return { parsed, modelId: verifiedModel };
+      } catch (parseErr) {
+        lastErr = new Error(`Gemini model ${modelId} returned malformed JSON: ${parseErr.message}`);
+        console.warn(`[Marah Kfula] ${lastErr.message} — trying next available model...`);
+        break;
+      }
     }
   }
   throw lastErr || new Error('No compatible Gemini model succeeded');
@@ -789,7 +811,7 @@ async function synthesizeAndUploadPrebuiltAudio({
     }
 
     if (i < stories.length - 1) {
-      await new Promise((r) => setTimeout(r, 1000));
+      await new Promise((r) => setTimeout(r, 6000));
     }
   }
   return uploadedCount;
