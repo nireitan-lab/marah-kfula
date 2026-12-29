@@ -21,6 +21,7 @@ on:
           - 'sunday'
           - 'shabbat'
           - 'audio-only'
+          - 'about-vo'
       dry_run:
         description: 'Run RSS scan, synthesis & audio check without publishing to Firestore'
         required: false
@@ -100,8 +101,22 @@ jobs:
         if: steps.schedule_gate.outputs.should_run == 'true'
         run: npm ci --omit=dev
 
+      - name: Generate /about video voiceover WAVs (when mode == about-vo)
+        if: steps.schedule_gate.outputs.should_run == 'true' && steps.schedule_gate.outputs.resolved_mode == 'about-vo'
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: node scripts/generate-about-vo.js
+
+      - name: Upload /about voiceover WAV artifact
+        if: steps.schedule_gate.outputs.should_run == 'true' && steps.schedule_gate.outputs.resolved_mode == 'about-vo'
+        uses: actions/upload-artifact@v4
+        with:
+          name: about-vo-wavs
+          path: /tmp/marah-about-vo/*
+          retention-days: 2
+
       - name: Generate & publish edition + pre-built MP3 audio
-        if: steps.schedule_gate.outputs.should_run == 'true'
+        if: steps.schedule_gate.outputs.should_run == 'true' && steps.schedule_gate.outputs.resolved_mode != 'about-vo'
         env:
           APP_URL: https://marah-kfula-40954878823.europe-west2.run.app
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
