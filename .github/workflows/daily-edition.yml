@@ -15,6 +15,11 @@ on:
         options:
           - 'false'
           - 'true'
+      edition_day:
+        description: 'Optional YYYY-MM-DD override (defaults to current Israel date)'
+        required: false
+        default: ''
+        type: string
 
 permissions:
   contents: read
@@ -42,6 +47,7 @@ jobs:
         env:
           APP_URL: https://marah-kfula-40954878823.europe-west2.run.app
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          EDITION_DAY: ${{ inputs.edition_day }}
         run: |
           if [ "${{ inputs.dry_run }}" = "true" ]; then
             node scripts/generate-daily-edition.js --dry-run

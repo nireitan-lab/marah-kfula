@@ -26,3 +26,5 @@ upload/
 snap/
 *.log
 nireitan-lab/
+.sudo_as_admin_successful
+

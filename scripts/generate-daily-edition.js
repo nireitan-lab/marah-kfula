@@ -393,10 +393,17 @@ async function callGeminiJsonWithFallback(prompt, candidateModels, apiKey, tempe
   throw lastErr || new Error('No compatible Gemini model succeeded');
 }
 
-async function synthesizeWithGemini(topClusters, worldArticles, editionDay, candidateModels, apiKey) {
+async function synthesizeWithGemini(
+  topClusters,
+  arabArticles,
+  worldArticles,
+  editionDay,
+  candidateModels,
+  apiKey
+) {
   const displayDate = `מהדורת סוף היום · ${formatHebrewDisplayDate(editionDay)}`;
   const prompt = `אתה העורך הראשי של "מראה כפולה" — יומון ישראלי עצמאי ומאוזן בסגנון עיתון דפוס קלאסי המגשר בין המחנות בישראל.
-לפניך 3 אשכולות החדשות המהותיים ביותר של היום (${editionDay}) מכלי התקשורת בישראל, ולצדם רשימת הכתבות על ישראל שפורסמו היום בעיתונות האירופית והבינלאומית (worldArticles).
+לפניך 3 אשכולות החדשות המהותיים ביותר של היום (${editionDay}) מכלי התקשורת בישראל, לצד מאגר הכתבות מהיום בתקשורת הערבית-ישראלית בערבית ובעברית (arabArticles) ורשימת הכתבות על ישראל שפורסמו היום בעיתונות האירופית והבינלאומית (worldArticles).
 
 כללים מחייבים:
 1. כתוב בעברית עיתונאית תקנית, מדויקת ורהוטה ללא שגיאות כתיב, ללא אותיות באנגלית בתוך מילים בעברית, ללא סלנג, ללא אימוג'ים וללא זלזול באף צד.
@@ -409,16 +416,19 @@ async function synthesizeWithGemini(topClusters, worldArticles, editionDay, cand
    - rightFeed (הפיד של אבי - ימין, לשון זכר): { outletsSummary, summary, blindspot, pain, quotes }
    - leftFeed (הפיד של נועה - מרכז-שמאל, לשון נקבה): { outletsSummary, summary, blindspot, pain, quotes }
    - harediFeed (הפיד של חני - הזווית החרדית, לשון נקבה): { outletsSummary, summary, blindspot, pain, quotes }
-   - arabFeed (הפיד של ראמי - הזווית הערבית-ישראלית, לשון זכר): { outletsSummary, summary, blindspot, pain, quotes }
+   - arabFeed (הפיד של ראמי - הזווית הערבית-ישראלית, לשון זכר): { outletsSummary, summary, blindspot, pain, quotes } — **שים לב לציטוטים של ראמי**: בדוק הן את arabArticles בתוך האשכול והן את המאגר הכללי arabArticles למטה (שכולל כתבות בערבית ובעברית מאתרים כמו ערב 48 / عرب 48, פאנט / بانيت, מכאן / مكان, בוקרא / بكرا, אל-ערב / العرب, שיחה מקומית). אם יש שם כתבה או כתבות שעוסקות בנושא האשכול (או קשורות אליו ישירות), חובה לשבץ אותן ב-arabFeed.quotes עם ה-URL המקורי, לתרגם לעברית תקנית ומדויקת את headline ואת quote, ולכתוב את שם כלי התקשורת בעברית ב-outlet (למשל "ערב 48", "פאנט", "מכאן", "בוקרא", "אל-ערב", "שיחה מקומית"). ב-outletsSummary כתוב תמיד רשימה קצרה של שמות מקורות בלבד (למשל "ערב 48, פאנט, מכאן" או "שיח החברה הערבית ודיווחי חדשות כלליים") — לעולם אל תכתוב משפט התנצלות ארוך בתוך outletsSummary. אם הנושא כלל לא הופיע ב-arabArticles, החזר quotes: [].
    - worldFeed (הפיד של קלרה מפריז - מבט מאירופה, לשון נקבה): **תנאי מחייב** — בדוק אם הנושא של האשכול סוקר בפועל בתוך worldArticles. אם כן, הפק אובייקט worldFeed הכולל את הזווית האירופית מבחוץ (outletsSummary, summary, blindspot, pain) ומערך quotes המתורגמים לעברית מתוך הכתבות המתאימות ב-worldArticles (תוך ציון אופי העיתון ב-stanceTag, למשל שידור ציבורי צרפתי / שמאל ליברלי אירופי / מרכז-ימין כלכלי). **אם האירוע פנים-ישראלי ולא הופיע ב-worldArticles — החזר worldFeed: null כדי שהכפתור של קלרה לא יוצג בכתבה זו.**
-   - בכל מערך quotes, כל פריט חייב להיות בדיוק במבנה: { "outlet": "שם כלי התקשורת", "stanceTag": "תגית קצרה על זווית המסגור", "headline": "כותרת הידיעה", "quote": "מובאה קצרה ונקייה מהתקציר ללא קודי HTML", "url": "כתובת ה-URL המקורית מהנתונים" }
+   - בכל מערך quotes, כל פריט חייב להיות בדיוק במבנה: { "outlet": "שם כלי התקשורת", "stanceTag": "תגית קצרה על זווית המסגור", "headline": "כותרת הידיעה בעברית", "quote": "מובאה קצרה ונקייה בעברית מהתקציר ללא קודי HTML", "url": "כתובת ה-URL המקורית מהנתונים" }
    - commonGround: פסקה מאזנת המחברת את התמונות מתוך שאיפה לברור את האמת ביחד ("סביב שולחן השבת")
    - shabbatQuestion: שאלה אחת חדה, מעשית והוגנת לשולחן השבת שעוזרת לכולם לחשוב מה הדבר הנכון לעשות במקום להאשים.
 
 נתוני 3 האשכולות החיים מישראל:
 ${JSON.stringify(topClusters, null, 2)}
 
-כתבות היום מהעיתונות האירופית על ישראל (worldArticles):
+כתבות היום מהתקשורת הערבית-ישראלית בערבית ובעברית (arabArticles — להתאמה ותרגום עבור הפיד של ראמי):
+${JSON.stringify((arabArticles || []).slice(0, 25), null, 2)}
+
+כתבות היום מהעיתונות האירופית על ישראל (worldArticles — להתאמה ותרגום עבור הפיד של קלרה):
 ${JSON.stringify((worldArticles || []).slice(0, 15), null, 2)}
 
 החזר JSON תקין בלבד במבנה: { "stories": [ ...3 כתבות... ] }`;
@@ -556,7 +566,7 @@ async function main() {
   console.log(`[Marah Kfula] Scanning live Israeli & European RSS feeds for edition ${editionDay}...`);
   const scan = await scanAndClusterIsraeliFeeds();
   console.log(
-    `[Marah Kfula] Fetched ${scan.totalArticlesFetched} articles (${scan.worldArticles?.length || 0} European); found ${scan.clusters.length} cross-camp clusters.`
+    `[Marah Kfula] Fetched ${scan.totalArticlesFetched} articles (${scan.arabArticles?.length || 0} Arab-Israeli, ${scan.worldArticles?.length || 0} European); found ${scan.clusters.length} cross-camp clusters.`
   );
 
   if (!scan.clusters.length) {
@@ -575,6 +585,7 @@ async function main() {
       console.log('[Marah Kfula] Pass 1: Synthesizing 3 Dual Mirror stories...');
       const synthResult = await synthesizeWithGemini(
         topThree,
+        scan.arabArticles || [],
         scan.worldArticles || [],
         editionDay,
         candidateModels,

@@ -332,9 +332,25 @@ function buildWhatsAppSummary(story) {
   return lines.join('\n');
 }
 
-function renderPressClippings(quotes) {
-  if (!Array.isArray(quotes) || !quotes.length) return '';
-  return quotes
+function getValidQuotes(quotes) {
+  if (!Array.isArray(quotes)) return [];
+  return quotes.filter((q) => q && (q.headline || q.quote));
+}
+
+function formatOutletsLine(rawOutlets) {
+  const txt = String(rawOutlets || '').trim();
+  if (!txt) return '';
+  if (/^(בהיעדר|הנושא לא|לא נמצאו)/.test(txt)) {
+    return txt;
+  }
+  return `מקורות: ${txt}`;
+}
+
+function renderPressClippings(quotes, { forPrint = false } = {}) {
+  const valid = getValidQuotes(quotes);
+  if (!valid.length) return '';
+  const list = forPrint ? valid.slice(0, 2) : valid;
+  return list
     .map(
       (q) => `
       <div class="press-clipping">
@@ -345,7 +361,7 @@ function renderPressClippings(quotes) {
         <h5 class="clipping-headline">״${escapeHtml(q.headline)}״</h5>
         ${q.quote ? `<blockquote class="clipping-quote">״${escapeHtml(q.quote)}״</blockquote>` : ''}
         ${
-          q.url
+          !forPrint && q.url
             ? `<a class="clipping-link" href="${escapeHtml(q.url)}" target="_blank" rel="noopener noreferrer">לקריאת הידיעה המלאה במקור ↗</a>`
             : ''
         }
@@ -355,13 +371,15 @@ function renderPressClippings(quotes) {
     .join('');
 }
 
-function renderPersonaColumn(story, personaKey) {
+function renderPersonaColumn(story, personaKey, { forPrint = false } = {}) {
   const meta = PERSONA_META[personaKey] || PERSONA_META.right;
   const feed = story[meta.field] || {};
   const feedPronoun = meta.isFemale ? 'שלה' : 'שלו';
   const atPronoun = meta.isFemale ? 'אצלה' : 'אצלו';
+  const validQuotes = getValidQuotes(feed.quotes);
   const clippingsHeader =
     meta.clippingsCaption || `גזירי עיתונות וציטוטים מילוליים מתוך הפיד של ${meta.name}:`;
+  const outletsLine = formatOutletsLine(feed.outletsSummary);
 
   return `
     <div class="exposure-column">
@@ -372,7 +390,7 @@ function renderPersonaColumn(story, personaKey) {
         <div>
           <div class="rubric-kicker" style="margin-bottom:2px">${meta.sideKicker}</div>
           <h4 class="exposure-title">מה ${meta.name} רואה בפיד ${feedPronoun}</h4>
-          <div class="exposure-outlets-line">מקורות: ${escapeHtml(feed.outletsSummary || '')}</div>
+          ${outletsLine ? `<div class="exposure-outlets-line">${escapeHtml(outletsLine)}</div>` : ''}
         </div>
       </div>
 
@@ -389,13 +407,535 @@ function renderPersonaColumn(story, personaKey) {
         </div>
       </div>
 
-      <div class="clippings-header">${escapeHtml(clippingsHeader)}</div>
-      <div class="clippings-stack">
-        ${renderPressClippings(feed.quotes)}
+      ${
+        validQuotes.length > 0
+          ? `<div class="clippings-header">${escapeHtml(clippingsHeader)}</div>
+             <div class="clippings-stack">
+               ${renderPressClippings(validQuotes, { forPrint })}
+             </div>`
+          : ''
+      }
+    </div>
+  `;
+}
+
+// --- Article Audio Narration Engine (Deep Male Bass Voice matching /about video) ---
+const SPEED_OPTIONS = [1, 1.15, 1.3];
+const narrationState = {
+  storyId: null,
+  status: 'idle', // 'idle' | 'loading' | 'playing' | 'paused' | 'fallback'
+  speedIdx: 0,
+  currentTime: 0,
+  duration: 0,
+  audioEl: null,
+  audioCtx: null,
+  eqWired: false
+};
+
+function formatAudioClock(sec) {
+  if (!Number.isFinite(sec) || sec < 0) return '00:00';
+  const total = Math.floor(sec);
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+}
+
+function ensureNarrationAudioElement() {
+  if (narrationState.audioEl) return narrationState.audioEl;
+  const audio = new Audio();
+  audio.preload = 'none';
+  audio.crossOrigin = 'anonymous';
+
+  audio.addEventListener('playing', () => {
+    if (!narrationState.storyId) return;
+    narrationState.status = 'playing';
+    updateNarrationUiDom();
+  });
+
+  audio.addEventListener('pause', () => {
+    if (!narrationState.storyId || audio.ended) return;
+    if (narrationState.status === 'playing') {
+      narrationState.status = 'paused';
+      updateNarrationUiDom();
+    }
+  });
+
+  audio.addEventListener('timeupdate', () => {
+    narrationState.currentTime = audio.currentTime || 0;
+    if (Number.isFinite(audio.duration) && audio.duration > 0) {
+      narrationState.duration = audio.duration;
+    }
+    updateNarrationProgressDom();
+  });
+
+  audio.addEventListener('loadedmetadata', () => {
+    if (Number.isFinite(audio.duration) && audio.duration > 0) {
+      narrationState.duration = audio.duration;
+      updateNarrationProgressDom();
+    }
+  });
+
+  audio.addEventListener('ended', () => {
+    narrationState.status = 'paused';
+    narrationState.currentTime = 0;
+    audio.currentTime = 0;
+    updateNarrationUiDom();
+  });
+
+  audio.addEventListener('error', () => {
+    if (!narrationState.storyId) return;
+    const story = storiesState.find((s) => s.id === narrationState.storyId);
+    if (story && startBrowserSpeechFallback(story)) {
+      return;
+    }
+    stopStoryNarration();
+    showToast('לא ניתן היה להפעיל את קריינות הכתבה כרגע. נסו שוב בעוד רגע.');
+  });
+
+  narrationState.audioEl = audio;
+  return audio;
+}
+
+function attachWarmBassEq(audio) {
+  if (narrationState.eqWired) {
+    if (narrationState.audioCtx && narrationState.audioCtx.state === 'suspended') {
+      narrationState.audioCtx.resume().catch(() => {});
+    }
+    return;
+  }
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    const src = ctx.createMediaElementSource(audio);
+    const bassFilter = ctx.createBiquadFilter();
+    bassFilter.type = 'lowshelf';
+    bassFilter.frequency.value = 115;
+    bassFilter.gain.value = 3.1;
+
+    const presenceFilter = ctx.createBiquadFilter();
+    presenceFilter.type = 'peaking';
+    presenceFilter.frequency.value = 3200;
+    presenceFilter.Q.value = 1.1;
+    presenceFilter.gain.value = 1.2;
+
+    src.connect(bassFilter);
+    bassFilter.connect(presenceFilter);
+    presenceFilter.connect(ctx.destination);
+
+    narrationState.audioCtx = ctx;
+    narrationState.eqWired = true;
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+  } catch (_) {}
+}
+
+function buildFallbackSpeechText(story) {
+  const parts = [
+    `מראה כפולה. ${story.category || ''}. ${story.title || ''}. מדד פער המציאות: ${story.gapScore || 75} אחוזים.`,
+    `הדיווח העובדתי המוסכם: ${(story.agreedFacts || []).join(' ')}`,
+    story.disputedFacts ? `במחלוקת עובדתית: ${story.disputedFacts}` : '',
+    story.rightFeed?.summary ? `מה אבי רואה בפיד שלו מימין: ${story.rightFeed.summary}` : '',
+    story.leftFeed?.summary ? `מה נועה רואה בפיד שלה מהמרכז שמאל: ${story.leftFeed.summary}` : '',
+    story.commonGround ? `סביב שולחן השבת: ${story.commonGround}` : '',
+    story.shabbatQuestion ? `השאלה לשולחן השבת: ${story.shabbatQuestion}` : ''
+  ];
+  return parts.filter(Boolean).join(' ');
+}
+
+function startBrowserSpeechFallback(story) {
+  if (!('speechSynthesis' in window)) return false;
+  try {
+    window.speechSynthesis.cancel();
+    const utter = new SpeechSynthesisUtterance(buildFallbackSpeechText(story));
+    utter.lang = 'he-IL';
+    utter.rate = 0.92 * SPEED_OPTIONS[narrationState.speedIdx];
+    utter.pitch = 0.85;
+    const voices = window.speechSynthesis.getVoices() || [];
+    const hebMale =
+      voices.find((v) => /he[-_]/i.test(v.lang) && /avri|male/i.test(v.name)) ||
+      voices.find((v) => /he[-_]/i.test(v.lang));
+    if (hebMale) utter.voice = hebMale;
+    utter.onend = () => {
+      narrationState.status = 'idle';
+      narrationState.storyId = null;
+      updateNarrationUiDom();
+    };
+    narrationState.storyId = story.id;
+    narrationState.status = 'fallback';
+    window.speechSynthesis.speak(utter);
+    updateNarrationUiDom();
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
+function stopStoryNarration() {
+  if (narrationState.audioEl) {
+    try {
+      narrationState.audioEl.pause();
+      narrationState.audioEl.removeAttribute('src');
+      narrationState.audioEl.load();
+    } catch (_) {}
+  }
+  if ('speechSynthesis' in window) {
+    try {
+      window.speechSynthesis.cancel();
+    } catch (_) {}
+  }
+  narrationState.storyId = null;
+  narrationState.status = 'idle';
+  narrationState.currentTime = 0;
+  narrationState.duration = 0;
+  updateNarrationUiDom();
+}
+
+async function toggleStoryNarration(storyId) {
+  const story = storiesState.find((s) => s.id === storyId);
+  if (!story) return;
+
+  if (narrationState.storyId === storyId) {
+    if (narrationState.status === 'fallback' && 'speechSynthesis' in window) {
+      if (window.speechSynthesis.paused) {
+        window.speechSynthesis.resume();
+      } else if (window.speechSynthesis.speaking) {
+        window.speechSynthesis.pause();
+      } else {
+        stopStoryNarration();
+      }
+      updateNarrationUiDom();
+      return;
+    }
+    const audio = ensureNarrationAudioElement();
+    if (narrationState.status === 'playing' || narrationState.status === 'loading') {
+      audio.pause();
+      narrationState.status = 'paused';
+      updateNarrationUiDom();
+      return;
+    }
+    if (narrationState.status === 'paused' && audio.src) {
+      attachWarmBassEq(audio);
+      narrationState.status = 'playing';
+      updateNarrationUiDom();
+      audio.play().catch(() => {});
+      return;
+    }
+  }
+
+  // Starting a fresh story narration
+  if ('speechSynthesis' in window) {
+    try {
+      window.speechSynthesis.cancel();
+    } catch (_) {}
+  }
+  const audio = ensureNarrationAudioElement();
+  try {
+    audio.pause();
+  } catch (_) {}
+
+  const activeExtras = Array.from(expandedExtraPerspectives.get(storyId) || []);
+  const qs = activeExtras.length ? `?extras=${encodeURIComponent(activeExtras.join(','))}` : '';
+  const srcUrl = `/api/stories/${encodeURIComponent(storyId)}/audio${qs}`;
+
+  narrationState.storyId = storyId;
+  narrationState.status = 'loading';
+  narrationState.currentTime = 0;
+  narrationState.duration = 0;
+  updateNarrationUiDom();
+
+  audio.src = srcUrl;
+  audio.playbackRate = SPEED_OPTIONS[narrationState.speedIdx];
+  attachWarmBassEq(audio);
+  try {
+    await audio.play();
+  } catch (err) {
+    if (err && err.name === 'AbortError') return;
+    if (!startBrowserSpeechFallback(story)) {
+      stopStoryNarration();
+      showToast('לא ניתן היה להפעיל את קריינות הכתבה.');
+    }
+  }
+}
+
+function cycleNarrationSpeed() {
+  narrationState.speedIdx = (narrationState.speedIdx + 1) % SPEED_OPTIONS.length;
+  const spd = SPEED_OPTIONS[narrationState.speedIdx];
+  if (narrationState.audioEl) {
+    narrationState.audioEl.playbackRate = spd;
+  }
+  updateNarrationUiDom();
+}
+
+function updateNarrationProgressDom() {
+  const sid = narrationState.storyId;
+  if (!sid) return;
+  const fillEl = document.getElementById(`audio-progress-fill-${sid}`);
+  const timeEl = document.getElementById(`audio-time-label-${sid}`);
+  const dur = narrationState.duration;
+  const cur = narrationState.currentTime;
+  if (fillEl) {
+    const pct = dur > 0 ? Math.min(100, Math.max(0, (cur / dur) * 100)) : 0;
+    fillEl.style.width = `${pct.toFixed(1)}%`;
+  }
+  if (timeEl) {
+    timeEl.textContent =
+      dur > 0 ? `${formatAudioClock(cur)} / ${formatAudioClock(dur)}` : formatAudioClock(cur);
+  }
+}
+
+function updateNarrationUiDom() {
+  document.querySelectorAll('[data-listen-story]').forEach((btn) => {
+    const sid = btn.getAttribute('data-listen-story');
+    const isThis = sid && narrationState.storyId === sid && narrationState.status !== 'idle';
+    btn.classList.toggle('is-active', Boolean(isThis));
+    if (!isThis) {
+      btn.textContent = '▶ שמיעת הכתבה';
+    } else if (narrationState.status === 'loading') {
+      btn.textContent = '◌ מכין קריינות...';
+    } else if (narrationState.status === 'playing' || narrationState.status === 'fallback') {
+      btn.textContent = '⏸ השהה קריינות';
+    } else {
+      btn.textContent = '▶ המשך קריינות';
+    }
+  });
+
+  document.querySelectorAll('.article-audio-bar').forEach((bar) => {
+    const sid = bar.getAttribute('data-audio-bar-story');
+    const isThis = sid && narrationState.storyId === sid && narrationState.status !== 'idle';
+    bar.classList.toggle('hidden', !isThis);
+    if (!isThis) return;
+
+    const toggleBtn = bar.querySelector('[data-audio-playpause]');
+    const statusEl = bar.querySelector('[data-audio-status]');
+    const speedBtn = bar.querySelector('[data-audio-speed]');
+
+    if (toggleBtn) {
+      toggleBtn.textContent =
+        narrationState.status === 'playing' ||
+        narrationState.status === 'loading' ||
+        narrationState.status === 'fallback'
+          ? '⏸ השהה'
+          : '▶ המשך';
+    }
+    if (statusEl) {
+      if (narrationState.status === 'loading') {
+        statusEl.textContent = 'מכין הקראה בקול קריין העיתון...';
+      } else if (narrationState.status === 'playing' || narrationState.status === 'fallback') {
+        statusEl.textContent = 'מקריא כעת את הכתבה';
+      } else {
+        statusEl.textContent = 'ההקראה מושהית';
+      }
+    }
+    if (speedBtn) {
+      speedBtn.textContent = `מהירות ${SPEED_OPTIONS[narrationState.speedIdx]}×`;
+    }
+    updateNarrationProgressDom();
+  });
+}
+
+// --- Full-Edition Classic Broadsheet Newspaper Print Layout (all 3 stories) ---
+function renderPrintExtraSummaryBox(story) {
+  const extras = [];
+  if (story.harediFeed && story.harediFeed.summary) {
+    extras.push({ key: 'haredi', meta: PERSONA_META.haredi, feed: story.harediFeed });
+  }
+  if (story.arabFeed && story.arabFeed.summary) {
+    extras.push({ key: 'arab', meta: PERSONA_META.arab, feed: story.arabFeed });
+  }
+  if (story.worldFeed && story.worldFeed.summary) {
+    extras.push({ key: 'world', meta: PERSONA_META.world, feed: story.worldFeed });
+  }
+  if (!extras.length) return '';
+
+  const colsClass =
+    extras.length === 1 ? 'print-extras-1' : extras.length === 3 ? 'print-extras-3' : 'print-extras-2';
+
+  return `
+    <div class="print-extra-perspectives-box">
+      <div class="print-extra-box-title">זוויות סיקור נוספות על האירוע</div>
+      <div class="print-extra-grid ${colsClass}">
+        ${extras
+          .map(({ meta, feed }) => {
+            const pronoun = meta.isFemale ? 'שלה' : 'שלו';
+            const outLine = formatOutletsLine(feed.outletsSummary);
+            const firstQuote = getValidQuotes(feed.quotes)[0];
+            return `
+              <div class="print-extra-col">
+                <div class="print-extra-head">
+                  <img src="${meta.img}" alt="${meta.name}" class="print-extra-avatar" />
+                  <div>
+                    <div class="print-extra-kicker">${escapeHtml(meta.sideKicker)}</div>
+                    <strong class="print-extra-name">מה ${escapeHtml(meta.name)} רואה בפיד ${pronoun}</strong>
+                    ${outLine ? `<div class="print-extra-outlets">${escapeHtml(outLine)}</div>` : ''}
+                  </div>
+                </div>
+                <p class="print-extra-summary">${escapeHtml(feed.summary)}</p>
+                ${
+                  firstQuote
+                    ? `<div class="print-extra-quote"><strong>${escapeHtml(firstQuote.outlet)}:</strong> ״${escapeHtml(firstQuote.headline)}״</div>`
+                    : ''
+                }
+              </div>
+            `;
+          })
+          .join('')}
       </div>
     </div>
   `;
 }
+
+function renderSinglePrintStory(story, idx, total) {
+  const rawFacts = story.agreedFacts || [];
+  const midFactIdx = Math.ceil(rawFacts.length / 2);
+  const renderFact = (fact, factIdx) => `
+    <p class="news-fact-paragraph">
+      <span class="fact-hebrew-letter">${HEBREW_LETTERS[factIdx] || factIdx + 1}.</span>
+      ${escapeHtml(fact)}
+    </p>
+  `;
+  const rightFacts = rawFacts
+    .slice(0, midFactIdx)
+    .map((f, i) => renderFact(f, i))
+    .join('');
+  const leftFacts = rawFacts
+    .slice(midFactIdx)
+    .map((f, i) => renderFact(f, midFactIdx + i))
+    .join('');
+  const factsCols =
+    leftFacts.length > 0
+      ? `<div class="newspaper-fact-col">${rightFacts}</div><div class="newspaper-fact-col">${leftFacts}</div>`
+      : `<div class="newspaper-fact-col">${rightFacts}</div>`;
+
+  const gapFactorsLine = (story.gapFactors || [])
+    .map((f, i) => `${HEBREW_LETTERS[i] || i + 1}. ${escapeHtml(f.title)}: ${Number(f.score)}%`)
+    .join(' · ');
+
+  return `
+    <article class="print-broadsheet-story ${idx > 0 ? 'print-story-pagebreak' : ''}">
+      <div class="print-story-header">
+        <div>
+          <div class="rubric-kicker">
+            ${ARTICLE_ORDINALS[idx] || `כתבה ${idx + 1}`} מתוך ${total} · ${escapeHtml(story.category)} · ${escapeHtml(story.editionDate)}
+          </div>
+          <h2 class="print-story-headline">${escapeHtml(story.title)}</h2>
+        </div>
+        <div class="print-gap-box">
+          <div class="print-gap-label">מדד פער המציאות</div>
+          <div class="print-gap-score">${Number(story.gapScore)}% · ${escapeHtml(story.gapLabel || 'פער גבוה')}</div>
+          ${gapFactorsLine ? `<div class="print-gap-factors">${gapFactorsLine}</div>` : ''}
+        </div>
+      </div>
+
+      <section class="print-facts-section">
+        <div class="print-section-head">
+          <h3>א. הדיווח העובדתי המוסכם</h3>
+          <span>עובדות מתועדות המופיעות בכל כלי התקשורת — ללא פרשנות</span>
+        </div>
+        <div class="newspaper-two-cols">${factsCols}</div>
+        ${
+          story.disputedFacts
+            ? `<div class="disputed-footnote"><strong>במחלוקת עובדתית:</strong> ${escapeHtml(story.disputedFacts)}</div>`
+            : ''
+        }
+      </section>
+
+      <section class="print-dual-section">
+        <div class="print-section-head">
+          <h3>ב. אותו אירוע, שני עולמות — הפיד של אבי מול הפיד של נועה</h3>
+          <span>השוואה ישירה בין המסגור, השטחים המתים והציטוטים בכל צד</span>
+        </div>
+        <div class="persona-exposure-dual print-dual-cols">
+          ${renderPersonaColumn(story, 'right', { forPrint: true })}
+          ${renderPersonaColumn(story, 'left', { forPrint: true })}
+        </div>
+        ${renderPrintExtraSummaryBox(story)}
+      </section>
+
+      <footer class="print-shabbat-box">
+        <div>
+          <h3 class="synthesis-heading">ג. סביב שולחן השבת — מה רואים כשמחברים את שתי התמונות?</h3>
+          <p class="synthesis-text">${escapeHtml(story.commonGround || '')}</p>
+        </div>
+        ${
+          story.shabbatQuestion
+            ? `<div class="shabbat-question-callout">
+                <div class="shabbat-question-kicker">השאלה שבאמת צריך לשאול סביב שולחן השבת:</div>
+                <p class="shabbat-question-text">״${escapeHtml(story.shabbatQuestion)}״</p>
+              </div>`
+            : ''
+        }
+      </footer>
+    </article>
+  `;
+}
+
+function populatePrintEditionSheet() {
+  const sheet = document.getElementById('print-edition-sheet');
+  if (!sheet) return false;
+  const stories = storiesState.slice(0, 3);
+  if (!stories.length) {
+    sheet.innerHTML = '';
+    return false;
+  }
+
+  const tocHtml = `
+    <div class="print-frontpage-toc">
+      <div class="print-toc-kicker">בשער גיליון זה — ${stories.length} הכתבות המהותיות של היום:</div>
+      <div class="print-toc-grid">
+        ${stories
+          .map(
+            (s, i) => `
+          <div class="print-toc-item">
+            <div class="print-toc-meta">${ARTICLE_ORDINALS[i] || `כתבה ${i + 1}`} · ${escapeHtml(s.category)} · פער ${Number(s.gapScore)}%</div>
+            <div class="print-toc-title">${escapeHtml(s.title)}</div>
+          </div>
+        `
+          )
+          .join('')}
+      </div>
+    </div>
+  `;
+
+  const storiesHtml = stories
+    .map((s, idx) => renderSinglePrintStory(s, idx, stories.length))
+    .join('');
+
+  sheet.innerHTML = `
+    ${tocHtml}
+    <div class="print-stories-wrapper">${storiesHtml}</div>
+    <div class="print-edition-footer">
+      <span>מַרְאָה כְּפוּלָה — מהדורת דפוס מלאה לשולחן השבת · מיזם חברתי עצמאי ללא מטרות רווח</span>
+      <span>לקריאה אינטראקטיבית וקישורים לכתבות המקור: ${escapeHtml(window.location.origin)}</span>
+    </div>
+  `;
+  return true;
+}
+
+function triggerPrintFullEdition() {
+  pauseAboutVideo();
+  if (narrationState.status === 'playing' || narrationState.status === 'fallback') {
+    if (narrationState.audioEl) narrationState.audioEl.pause();
+    if ('speechSynthesis' in window) {
+      try {
+        window.speechSynthesis.cancel();
+      } catch (_) {}
+    }
+  }
+  const ok = populatePrintEditionSheet();
+  if (!ok) {
+    showToast('הגיליון עדיין נטען — נסו להדפיס שוב בעוד שנייה.');
+    return;
+  }
+  requestAnimationFrame(() => {
+    window.print();
+  });
+}
+
+window.addEventListener('beforeprint', () => {
+  populatePrintEditionSheet();
+});
 
 function renderExtraPerspectivesSection(story) {
   const hasHaredi = Boolean(story.harediFeed && story.harediFeed.summary);
@@ -775,6 +1315,8 @@ function renderStories() {
     `
       : '';
 
+  const isAudioActive = narrationState.storyId === story.id && narrationState.status !== 'idle';
+
   container.innerHTML = `
     <article class="broadsheet-article" id="story-${escapeHtml(story.id)}">
       <!-- Broadsheet Article Header -->
@@ -784,14 +1326,24 @@ function renderStories() {
             <div class="rubric-kicker">
               כתבה ${activeIdx + 1} מתוך ${total} · ${escapeHtml(story.category)} · ${escapeHtml(story.editionDate)}
             </div>
-            <button
-              type="button"
-              class="article-permalink-btn"
-              data-copy-link-story="${escapeHtml(story.id)}"
-              title="העתקת קישור ישיר לכתבה זו (כולל התאריך שלה)"
-            >
-              העתק קישור לכתבה ↗
-            </button>
+            <div class="article-header-actions">
+              <button
+                type="button"
+                class="article-listen-btn ${isAudioActive ? 'is-active' : ''}"
+                data-listen-story="${escapeHtml(story.id)}"
+                title="האזנה לקריינות מלאה של הכתבה בקול קריין העיתון"
+              >
+                ▶ שמיעת הכתבה
+              </button>
+              <button
+                type="button"
+                class="article-permalink-btn"
+                data-copy-link-story="${escapeHtml(story.id)}"
+                title="העתקת קישור ישיר לכתבה זו (כולל התאריך שלה)"
+              >
+                העתק קישור לכתבה ↗
+              </button>
+            </div>
           </div>
           <h2 class="article-main-headline">${escapeHtml(story.title)}</h2>
         </div>
@@ -813,6 +1365,58 @@ function renderStories() {
             <span>${isGapOpen ? '▴' : '▾'}</span>
           </div>
         </button>
+      </div>
+
+      <!-- Inline Broadsheet Audio Narration Bar -->
+      <div
+        class="article-audio-bar ${isAudioActive ? '' : 'hidden'}"
+        data-audio-bar-story="${escapeHtml(story.id)}"
+        role="region"
+        aria-label="נגן קריינות הכתבה"
+      >
+        <div class="audio-bar-controls">
+          <button
+            type="button"
+            class="audio-bar-btn"
+            data-audio-playpause="${escapeHtml(story.id)}"
+          >
+            ⏸ השהה
+          </button>
+          <div class="audio-bar-meta">
+            <span class="audio-bar-title">קריינות הכתבה · מהדורה קולית</span>
+            <span class="audio-bar-status" data-audio-status="1">מקריא כעת את הכתבה</span>
+          </div>
+        </div>
+
+        <div class="audio-bar-progress-group">
+          <div
+            class="audio-progress-track"
+            data-audio-seek="${escapeHtml(story.id)}"
+            title="לחצו לדילוג בנקודת הזמן"
+          >
+            <div id="audio-progress-fill-${escapeHtml(story.id)}" class="audio-progress-fill"></div>
+          </div>
+          <span id="audio-time-label-${escapeHtml(story.id)}" class="audio-time-label">00:00</span>
+        </div>
+
+        <div class="audio-bar-controls">
+          <button
+            type="button"
+            class="audio-bar-btn audio-bar-btn-ghost"
+            data-audio-speed="1"
+            title="שינוי מהירות ההקראה"
+          >
+            מהירות ${SPEED_OPTIONS[narrationState.speedIdx]}×
+          </button>
+          <button
+            type="button"
+            class="audio-bar-btn audio-bar-btn-ghost"
+            data-audio-stop="1"
+            title="עצירה וסגירת הנגן"
+          >
+            ✕ סיום
+          </button>
+        </div>
       </div>
 
       <!-- Expandable 3-Column Print Breakdown of Reality Gap -->
@@ -853,7 +1457,7 @@ function renderStories() {
         ${renderExtraPerspectivesSection(story)}
       </section>
 
-      <!-- PART 3: SHABBAT TABLE SYNTHESIS, HIGHLIGHTED QUESTION & WHATSAPP SHARE -->
+      <!-- PART 3: SHABBAT TABLE SYNTHESIS, HIGHLIGHTED QUESTION & SHARE / PRINT -->
       <footer class="synthesis-box">
         <div>
           <h3 class="synthesis-heading">ג. סביב שולחן השבת — מה רואים כשמחברים את שתי התמונות?</h3>
@@ -870,8 +1474,15 @@ function renderStories() {
         }
 
         <div class="synthesis-footer-actions">
-          <span class="small-meta">רוצים לשלוח את הכתבה לחבר או לקבוצה המשפחתית?</span>
+          <span class="small-meta">רוצים לשלוח לחבר או להדפיס את הגיליון לשולחן השבת?</span>
           <div class="share-buttons-group">
+            <button
+              type="button"
+              class="print-btn"
+              data-print-edition="1"
+            >
+              ⎙ הדפסת הגיליון המלא
+            </button>
             <button
               type="button"
               id="copy-link-${escapeHtml(story.id)}"
@@ -887,6 +1498,7 @@ function renderStories() {
       ${bottomSwitcherHtml}
     </article>
   `;
+  updateNarrationUiDom();
 }
 
 function selectActiveStory(storyId, { scrollToArticle = false } = {}) {
@@ -1324,6 +1936,9 @@ function switchView(mode, { updateHistory = true, scrollTop = false } = {}) {
   if (mode !== 'about') {
     pauseAboutVideo();
   }
+  if (mode !== 'reader') {
+    stopStoryNarration();
+  }
 
   currentViewMode = mode;
 
@@ -1452,8 +2067,50 @@ onAuthStateChanged(auth, (user) => {
 });
 
 document.addEventListener('click', async (e) => {
+  const seekTrack = e.target.closest('[data-audio-seek]');
+  if (seekTrack) {
+    const audio = narrationState.audioEl;
+    if (audio && Number.isFinite(audio.duration) && audio.duration > 0) {
+      const rect = seekTrack.getBoundingClientRect();
+      // Progress bar flows RTL in Hebrew dir="rtl": right edge is 0%, left edge is 100%
+      const ratio = Math.min(1, Math.max(0, (rect.right - e.clientX) / Math.max(1, rect.width)));
+      audio.currentTime = ratio * audio.duration;
+      narrationState.currentTime = audio.currentTime;
+      updateNarrationProgressDom();
+    }
+    return;
+  }
+
   const target = e.target.closest('button, a');
   if (!target) return;
+
+  if (target.getAttribute('data-print-edition') === '1') {
+    e.preventDefault();
+    triggerPrintFullEdition();
+    return;
+  }
+
+  const listenStoryId = target.getAttribute('data-listen-story');
+  if (listenStoryId) {
+    await toggleStoryNarration(listenStoryId);
+    return;
+  }
+
+  const playPauseStoryId = target.getAttribute('data-audio-playpause');
+  if (playPauseStoryId) {
+    await toggleStoryNarration(playPauseStoryId);
+    return;
+  }
+
+  if (target.getAttribute('data-audio-speed') === '1') {
+    cycleNarrationSpeed();
+    return;
+  }
+
+  if (target.getAttribute('data-audio-stop') === '1') {
+    stopStoryNarration();
+    return;
+  }
 
   if (target.id === 'nav-about-link') {
     e.preventDefault();

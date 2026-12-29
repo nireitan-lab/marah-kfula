@@ -7,6 +7,7 @@ const { getAuth } = require('firebase-admin/auth');
 const { getFirestore } = require('firebase-admin/firestore');
 const { SEED_STORIES } = require('./seed-stories');
 const { scanAndClusterIsraeliFeeds } = require('./rss-scanner');
+const { streamOrServeStoryAudio } = require('./tts-narrator');
 
 const firebaseConfig = JSON.parse(
   fs.readFileSync(path.join(__dirname, 'firebase-applet-config.json'), 'utf8')
@@ -455,6 +456,36 @@ app.get('/api/stories', async (req, res) => {
   } catch (err) {
     console.error('Error loading stories:', err);
     res.status(500).json({ error: 'שגיאה בטעינת המהדורה היומית' });
+  }
+});
+
+// Public endpoint: stream or serve cached deep-bass Hebrew narration MP3 for any published story
+app.get('/api/stories/:storyId/audio', async (req, res) => {
+  try {
+    await ensureSeededStories();
+    const storyId = String(req.params.storyId || '').trim();
+    if (!storyId || storyId.length > 120) {
+      return res.status(400).json({ error: 'מזהה כתבה לא תקין' });
+    }
+    const snap = await adminDb.collection('stories').doc(storyId).get();
+    if (!snap.exists) {
+      return res.status(404).json({ error: 'הכתבה לא נמצאה' });
+    }
+    const story = { id: snap.id, ...(snap.data() || {}) };
+    const allowedExtras = new Set(['haredi', 'arab', 'world']);
+    const rawExtras = String(req.query.extras || '')
+      .split(',')
+      .map((s) => s.trim())
+      .filter((k) => allowedExtras.has(k));
+
+    await streamOrServeStoryAudio(story, rawExtras, req, res);
+  } catch (err) {
+    console.error('Error synthesizing story audio:', err);
+    if (!res.headersSent) {
+      res.status(502).json({ error: 'לא ניתן היה להפיק קריינות כרגע' });
+    } else if (!res.writableEnded) {
+      res.end();
+    }
   }
 });
 

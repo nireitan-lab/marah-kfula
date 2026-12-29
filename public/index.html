@@ -31,6 +31,15 @@
       <div class="top-utility-bar">
         <span class="utility-motto">יומון עצמאי · לראות את המורכבות בעיניים מפוקחות</span>
         <nav class="utility-nav" aria-label="ניווט מערכת">
+          <button
+            type="button"
+            id="top-print-edition-btn"
+            class="utility-print-btn"
+            data-print-edition="1"
+            title="הדפסת הגיליון המלא (כל 3 הכתבות) בפורמט עיתון קלאסי"
+          >
+            ⎙ הדפסת הגיליון
+          </button>
           <a href="/about" id="nav-about-link" class="utility-about-link">
             אודות הפרוייקט
           </a>
@@ -143,7 +152,17 @@
             <div class="index-kicker" id="edition-index-kicker">
               בחרו כתבה לקריאה מתוך 3 הכתבות המהותיות בגיליון היום:
             </div>
-            <span class="index-counter-tag" id="active-story-counter">כתבה 1 מתוך 3</span>
+            <div class="index-header-actions">
+              <button
+                type="button"
+                class="index-print-btn"
+                data-print-edition="1"
+                title="הדפסת כל 3 הכתבות של הגיליון בעיצוב עיתון לשולחן השבת"
+              >
+                ⎙ הדפסת הגיליון המלא
+              </button>
+              <span class="index-counter-tag" id="active-story-counter">כתבה 1 מתוך 3</span>
+            </div>
           </div>
           <div id="story-jump-links" class="index-columns" role="tablist" aria-label="כתבות הגיליון"></div>
         </nav>
@@ -152,6 +171,9 @@
           <div class="loading-notice" id="initial-loading">מסדר את גיליון הדפוס של היום...</div>
         </div>
       </section>
+
+      <!-- DEDICATED FULL-EDITION BROADSHEET PRINT SHEET (VISIBLE ONLY IN @media print) -->
+      <section id="print-edition-sheet" class="print-edition-sheet" aria-hidden="true"></section>
 
       <!-- ABOUT PROJECT VIEW: EDITORIAL MANIFESTO & DOCUMENTARY VIDEO -->
       <section id="about-view" class="about-manifesto-page hidden" aria-label="אודות הפרוייקט">
@@ -221,14 +243,14 @@
                 controls
                 playsinline
                 preload="metadata"
-                poster="/images/about-video-poster.jpg?v=2"
+                poster="/images/about-video-poster.jpg?v=3"
               >
-                <source src="/video/about-marah-kfula.mp4?v=2" type="video/mp4" />
+                <source src="/video/about-marah-kfula.mp4?v=3" type="video/mp4" />
                 הדפדפן שלך אינו תומך בניגון וידאו מוטמע.
               </video>
             </div>
             <figcaption class="about-video-caption">
-              <span><strong>הסיפור שלנו באנימציה:</strong> משני צדדים של חומה ובוז הדדי — אל ניסיון כן לברור את האמת ביחד.</span>
+              <span><strong>הסיפור שלנו באנימציה ובקריינות:</strong> משני צדדים של חומה ובוז הדדי — אל סיור חי ביומון ושיחה שבאה לברור את האמת ביחד.</span>
               <span class="small-meta">מומלץ לצפות עם שמע</span>
             </figcaption>
           </figure>

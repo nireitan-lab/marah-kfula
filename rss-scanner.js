@@ -66,12 +66,31 @@ const FEEDS = [
       '&hl=he&gl=IL&ceid=IL:he'
   },
   {
-    name: 'Google News · חברה ערבית',
+    name: 'ערב 48',
     camp: 'arab',
-    stanceTag: 'מכאן / בוקרא / החברה הערבית',
+    stanceTag: 'תקשורת ערבית-ישראלית',
+    url: 'https://www.arab48.com/rss'
+  },
+  {
+    name: 'Google News · תקשורת ערבית-ישראלית',
+    camp: 'arab',
+    stanceTag: 'פאנט / ערב 48 / מכאן / בוקרא / אל-ערב',
     url:
       'https://news.google.com/rss/search?q=' +
-      encodeURIComponent('site:makan.org.il OR site:bokra.net OR "החברה הערבית" OR "רע״מ" OR "חד״ש" when:1d') +
+      encodeURIComponent(
+        '(site:panet.co.il OR site:arab48.com OR site:bokra.net OR site:makan.org.il OR site:alarab.com OR site:kul-alarab.com) when:2d'
+      ) +
+      '&hl=ar&gl=IL&ceid=IL:ar'
+  },
+  {
+    name: 'Google News · חברה ערבית (עברית)',
+    camp: 'arab',
+    stanceTag: 'שיחה מקומית / מכאן / החברה הערבית',
+    url:
+      'https://news.google.com/rss/search?q=' +
+      encodeURIComponent(
+        '(site:mekomit.co.il OR site:makan.org.il OR site:bokra.net OR "החברה הערבית" OR "רע״מ" OR "חד״ש" OR "בל״ד") when:2d'
+      ) +
       '&hl=he&gl=IL&ceid=IL:he'
   },
   {
@@ -194,6 +213,7 @@ async function fetchSingleFeed(feed) {
         link = item.link['@_href'].trim();
       }
       if (!link || !link.startsWith('http')) continue;
+      link = link.replace(/^https?:\/\/(www\.)?arab48\.com(?!\/)/i, 'https://www.arab48.com/');
 
       const { title, outlet } = normalizeTitleAndOutlet(String(rawTitle), feed.name);
       if (title.length < 12) continue;
@@ -264,8 +284,10 @@ async function scanAndClusterIsraeliFeeds() {
   }));
 
   const worldArticles = [];
+  const arabArticlesPool = [];
   const hebrewItems = [];
   for (const r of results) {
+    let arabAddedFromFeed = 0;
     for (const item of r.items) {
       if (item.camp === 'world') {
         worldArticles.push({
@@ -276,6 +298,18 @@ async function scanAndClusterIsraeliFeeds() {
           url: item.url
         });
       } else {
+        if (item.camp === 'arab' && arabAddedFromFeed < 12) {
+          if (!arabArticlesPool.some((a) => a.headline === item.headline || a.url === item.url)) {
+            arabArticlesPool.push({
+              outlet: item.outlet,
+              stanceTag: item.stanceTag,
+              headline: item.headline,
+              snippet: item.snippet,
+              url: item.url
+            });
+            arabAddedFromFeed += 1;
+          }
+        }
         hebrewItems.push(item);
       }
     }
@@ -375,6 +409,7 @@ async function scanAndClusterIsraeliFeeds() {
     scannedAt: Date.now(),
     totalArticlesFetched: hebrewItems.length + worldArticles.length,
     feedHealth,
+    arabArticles: arabArticlesPool.slice(0, 28),
     worldArticles: worldArticles.slice(0, 15),
     clusters: crossCamp
   };
