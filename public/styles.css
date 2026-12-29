@@ -1923,10 +1923,14 @@ a:hover {
   .gap-stamp-btn.gap-stamp-inline {
     width: 100%;
     justify-content: space-between;
+    gap: 8px;
+    padding: 5px 8px;
   }
   .gap-stamp-inline .gap-ink-bar {
-    flex: 1 1 auto;
-    width: auto;
+    display: none;
+  }
+  .gap-stamp-inline .gap-stamp-number {
+    font-size: 0.98rem;
   }
   .dual-mirror-section > .section-overline:has(+ .gap-print-drawer:not(.hidden)) {
     margin-bottom: 0;
