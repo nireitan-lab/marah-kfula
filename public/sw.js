@@ -1,4 +1,4 @@
-const CACHE_NAME = 'marah-kfula-pwa-v12';
+const CACHE_NAME = 'marah-kfula-pwa-v13';
 const PRECACHE_URLS = [
   '/',
   '/styles.css',
@@ -12,7 +12,7 @@ const PRECACHE_URLS = [
   '/images/chani-haredi.jpg?v=2',
   '/images/rami-arab.jpg?v=2',
   '/images/clara-world.jpg?v=1',
-  '/images/about-video-poster.jpg?v=3'
+  '/images/about-video-poster.jpg?v=4'
 ];
 
 self.addEventListener('install', (event) => {
@@ -43,9 +43,9 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-  // Never intercept cross-origin requests or API / audio-stream endpoints
+  // Never intercept cross-origin requests or API / audio-stream / video-range endpoints
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith('/__/') || url.pathname.startsWith('/api/')) return;
+  if (url.pathname.startsWith('/__/') || url.pathname.startsWith('/api/') || url.pathname.startsWith('/video/')) return;
 
   // Network-first strategy so live daily editions and updates appear immediately when online,
   // falling back smoothly to the last cached edition when offline.
