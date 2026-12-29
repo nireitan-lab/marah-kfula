@@ -69,7 +69,7 @@
           <div id="masthead-shabbat-ribbon" class="masthead-shabbat-ribbon hidden" aria-live="polite">
             גיליון מיוחד לשבת · מוסף סיכום השבוע
           </div>
-          <h1 class="masthead-title">מַרְאָה כְּפוּלָה</h1>
+          <h1 class="masthead-title"><span id="masthead-about-prefix" class="masthead-about-prefix">אודות </span>מַרְאָה כְּפוּלָה</h1>
         </a>
       </div>
 
@@ -86,6 +86,12 @@
         </a>
       </div>
     </header>
+    <script>
+      if (location.pathname === '/about' || location.pathname === '/about/' || /[?&]page=about(?:&|$)/.test(location.search)) {
+        var hdr = document.querySelector('.broadsheet-header');
+        if (hdr) hdr.classList.add('is-about-view');
+      }
+    </script>
 
     <main class="broadsheet-main">
       <div id="global-toast" class="ink-toast hidden" role="status" aria-live="polite"></div>
@@ -185,14 +191,7 @@
       <section id="print-edition-sheet" class="print-edition-sheet" aria-hidden="true"></section>
 
       <!-- ABOUT PROJECT VIEW: EDITORIAL MANIFESTO & DOCUMENTARY VIDEO -->
-      <section id="about-view" class="about-manifesto-page hidden" aria-label="אודות הפרוייקט">
-        <div class="about-top-return-bar">
-          <div class="rubric-kicker" style="margin-bottom:0">אודות הפרוייקט · הסיפור שמאחורי היומון</div>
-          <button type="button" class="print-btn print-btn-sm" data-return-edition="1">
-            ← חזרה לגיליון היומי
-          </button>
-        </div>
-
+      <section id="about-view" class="about-manifesto-page hidden" aria-label="אודות מראה כפולה">
         <header class="about-hero-header">
           <h2 class="about-main-headline">לא אחדות מזויפת — אלא התקרבות משותפת אל האמת</h2>
           <p class="about-standfirst">

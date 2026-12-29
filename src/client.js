@@ -2200,6 +2200,7 @@ function pauseAboutVideo() {
 }
 
 function switchView(mode, { updateHistory = true, scrollTop = false } = {}) {
+  const headerEl = document.querySelector('.broadsheet-header');
   const reader = document.getElementById('reader-view');
   const about = document.getElementById('about-view');
   const editor = document.getElementById('editor-view');
@@ -2214,6 +2215,11 @@ function switchView(mode, { updateHistory = true, scrollTop = false } = {}) {
   }
 
   currentViewMode = mode;
+  headerEl?.classList.toggle('is-about-view', mode === 'about');
+  document.title =
+    mode === 'about'
+      ? 'אודות מראה כפולה — יומון עצמאי לתמונת המציאות המלאה בישראל'
+      : 'מראה כפולה — יומון עצמאי לתמונת המציאות המלאה בישראל';
 
   if (mode === 'editor') {
     reader?.classList.add('hidden');
