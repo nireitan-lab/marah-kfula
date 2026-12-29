@@ -392,10 +392,9 @@ function truncateForPrint(str, maxChars = 215) {
 function renderPressClippings(quotes, { forPrint = false } = {}) {
   const valid = getValidQuotes(quotes);
   if (!valid.length) return '';
-  const list = forPrint ? valid.slice(0, 1) : valid;
-  return list
+  return valid
     .map((q) => {
-      const quoteText = forPrint ? truncateForPrint(q.quote, 195) : q.quote;
+      const quoteText = q.quote;
       return `
       <div class="press-clipping">
         <div class="clipping-outlet-bar">
@@ -751,138 +750,41 @@ function updateNarrationUiDom() {
   });
 }
 
-// --- Full-Edition Classic Broadsheet Newspaper Print Layout (Zero Opinion Overflow!) ---
-function renderPrintExtraSummaryBox(story) {
-  const extras = [];
-  if (story.harediFeed && story.harediFeed.summary) {
-    extras.push({ key: 'haredi', meta: PERSONA_META.haredi, feed: story.harediFeed });
-  }
-  if (story.arabFeed && story.arabFeed.summary) {
-    extras.push({ key: 'arab', meta: PERSONA_META.arab, feed: story.arabFeed });
-  }
-  if (story.worldFeed && story.worldFeed.summary) {
-    extras.push({ key: 'world', meta: PERSONA_META.world, feed: story.worldFeed });
-  }
-  if (!extras.length) return '';
+// --- Full-Edition Classic Broadsheet Newspaper Print Engine ---
+// - No front summary cover page: Page 1 starts immediately with Story 1.
+// - Every physical A4 page has the "מַרְאָה כְּפוּלָה" newspaper logo masthead at the top.
+// - Zero censorship: Chani, Rami, Clara, Avi, and Noa display 100% of their website content
+//   (full summary, blindspot, pain, and all press clippings).
+// - Clear 3-part visual separation (Part א Agreed Facts -> Part ב All-Sides Coverage -> Part ג Truth Dialogue / Shabbat Table),
+//   tight natural top-down spacing (no artificial space-between gaps), and zero split opinion columns.
 
-  const colsClass =
-    extras.length === 1 ? 'print-extras-1' : extras.length === 3 ? 'print-extras-3' : 'print-extras-2';
+function renderPrintPageMastheadHtml({ isShabbat, isFirstPage, storyOrdLabel, totalStories }) {
+  const hebDate =
+    editionHebrewDayState || (isShabbat ? 'גיליון מיוחד לשבת' : 'גיליון יומי');
+  const gregTitle =
+    editionTitleState || (isShabbat ? 'גיליון מיוחד לשבת · סיכום השבוע' : 'מהדורת סוף היום');
 
   return `
-    <div class="print-extra-perspectives-box">
-      <div class="print-extra-box-title">זוויות סיקור נוספות על האירוע</div>
-      <div class="print-extra-grid ${colsClass}">
-        ${extras
-          .map(({ meta, feed }) => {
-            const pronoun = meta.isFemale ? 'שלה' : 'שלו';
-            const blindspotPronoun = meta.isFemale ? 'אצלה' : 'אצלו';
-            const outLine = formatOutletsLine(feed.outletsSummary);
-            const firstQuote = getValidQuotes(feed.quotes)[0];
-            return `
-              <div class="print-extra-col">
-                <div class="print-extra-head">
-                  <img src="${meta.img}" alt="${meta.name}" class="print-extra-avatar" />
-                  <div>
-                    <div class="print-extra-kicker">${escapeHtml(meta.sideKicker)}</div>
-                    <strong class="print-extra-name">מה ${escapeHtml(meta.name)} רואה בפיד ${pronoun}</strong>
-                    ${outLine ? `<div class="print-extra-outlets">${escapeHtml(outLine)}</div>` : ''}
-                  </div>
-                </div>
-                <p class="print-extra-summary print-only-onepage">${escapeHtml(truncateForPrint(feed.summary, 215))}</p>
-                <p class="print-extra-summary print-only-twopage">${escapeHtml(feed.summary)}</p>
-                ${
-                  feed.blindspot
-                    ? `<div class="print-extra-deep-item print-only-twopage"><strong>מה כמעט לא מופיע ${blindspotPronoun} בפיד:</strong> ${escapeHtml(feed.blindspot)}</div>`
-                    : ''
-                }
-                ${
-                  feed.pain
-                    ? `<div class="print-extra-deep-item print-only-twopage"><strong>מה באמת כואב ומדאיג:</strong> ${escapeHtml(feed.pain)}</div>`
-                    : ''
-                }
-                ${
-                  firstQuote
-                    ? `<div class="print-extra-quote"><strong>${escapeHtml(firstQuote.outlet)}:</strong> ״${escapeHtml(firstQuote.headline)}״</div>`
-                    : ''
-                }
-              </div>
-            `;
-          })
-          .join('')}
-      </div>
-    </div>
-  `;
-}
-
-function renderFrontPageCoverHtml(stories, isShabbat) {
-  const lead = stories[0];
-  const rest = stories.slice(1);
-  const coverKicker = isShabbat
-    ? `שער גיליון השבת המיוחד · ${stories.length} הכתבות המהותיות והמקטבות ביותר של השבוע`
-    : `שער הגיליון היומי · ${stories.length} הכתבות המהותיות של היום`;
-  const coverQuestionLabel = isShabbat ? 'השאלה לשולחן השבת:' : 'השאלה לשיחת אמת:';
-
-  const renderDigestCard = (s, idx, isLead = false) => {
-    const firstFact = (s.agreedFacts && s.agreedFacts[0]) || '';
-    const aviPreview = truncateForPrint(s.rightFeed?.summary || '', isLead ? 175 : 125);
-    const noaPreview = truncateForPrint(s.leftFeed?.summary || '', isLead ? 175 : 125);
-    return `
-      <div class="print-cover-card ${isLead ? 'print-cover-lead' : ''}">
-        <div class="print-cover-card-top">
-          <span class="print-cover-ord" data-cover-ord-idx="${idx}">${ARTICLE_ORDINALS[idx] || `כתבה ${idx + 1}`} · עמוד ${idx + 2}</span>
-          <span class="print-cover-cat">${escapeHtml(s.category)}</span>
-          <span class="print-cover-gap">מדד פער המציאות: ${Number(s.gapScore)}%</span>
-        </div>
-        <h3 class="print-cover-headline">${escapeHtml(s.title)}</h3>
-        ${firstFact ? `<p class="print-cover-fact"><strong>בעובדות המוסכמות:</strong> ${escapeHtml(truncateForPrint(firstFact, isLead ? 210 : 145))}</p>` : ''}
-        <div class="print-cover-split">
-          <div><strong>בפיד של אבי (ימין):</strong> ${escapeHtml(aviPreview)}</div>
-          <div><strong>בפיד של נועה (מרכז-שמאל):</strong> ${escapeHtml(noaPreview)}</div>
-        </div>
+    <header class="print-page-masthead ${isShabbat ? 'is-shabbat' : ''} ${isFirstPage ? 'is-first-page' : 'is-inner-page'}">
+      <div class="print-masthead-centerpiece">
         ${
-          s.shabbatQuestion
-            ? `<div class="print-cover-question"><strong>${coverQuestionLabel}</strong> ״${escapeHtml(truncateForPrint(s.shabbatQuestion, 160))}״</div>`
+          isShabbat
+            ? `<div class="print-masthead-shabbat-ribbon">גיליון מיוחד לשבת · מוסף סיכום השבוע</div>`
             : ''
         }
+        <div class="print-masthead-logo">מַרְאָה כְּפוּלָה</div>
       </div>
-    `;
-  };
-
-  if (isShabbat || stories.length > 3) {
-    return `
-      <div class="print-front-cover">
-        <div class="print-cover-banner">${escapeHtml(coverKicker)}</div>
-        <div class="print-cover-grid-6">
-          ${stories.map((s, idx) => renderDigestCard(s, idx, false)).join('')}
-        </div>
-        <div class="print-cover-guide">
-          <span>איך קוראים בגיליון השבת? בכל כתבה מופיעים תחילה הדיווח העובדתי המוסכם, אחריו ההשוואה המלאה בין הפידים, ולבסוף השאלה לשולחן השבת.</span>
-          <span data-cover-total-pages="1">שער גיליון השבת · עמוד 1 מתוך ${stories.length + 1}</span>
-        </div>
+      <div class="print-masthead-dateline">
+        <span>${escapeHtml(hebDate)}</span>
+        <span class="print-masthead-edition">${escapeHtml(gregTitle)}</span>
+        <span class="print-masthead-folio" data-print-folio="1" data-story-ord="${escapeHtml(storyOrdLabel)}" data-total-stories="${totalStories}">${escapeHtml(storyOrdLabel)} מתוך ${totalStories}</span>
       </div>
-    `;
-  }
-
-  return `
-    <div class="print-front-cover">
-      <div class="print-cover-banner">${escapeHtml(coverKicker)}</div>
-      ${lead ? renderDigestCard(lead, 0, true) : ''}
-      ${
-        rest.length
-          ? `<div class="print-cover-grid-2">
-              ${rest.map((s, rIdx) => renderDigestCard(s, rIdx + 1, false)).join('')}
-            </div>`
-          : ''
-      }
-      <div class="print-cover-guide">
-        <span>בעמודים הבאים: הכתבות המלאות של היומון — עובדות מוסכמות, השוואת הפידים של אבי ונועה, זוויות נוספות והשאלות לשיחת אמת.</span>
-        <span data-cover-total-pages="1">שער הגיליון · עמוד 1 מתוך ${stories.length + 1}</span>
-      </div>
-    </div>
+    </header>
   `;
 }
 
-function renderSinglePrintStory(story, idx, total, isShabbat = false) {
+function buildStoryPrintBlocksHtml(story, idx, total, isShabbat) {
+  const ordLabel = ARTICLE_ORDINALS[idx] || `כתבה ${idx + 1}`;
   const rawFacts = story.agreedFacts || [];
   const midFactIdx = Math.ceil(rawFacts.length / 2);
   const renderFact = (fact, factIdx) => `
@@ -909,203 +811,322 @@ function renderSinglePrintStory(story, idx, total, isShabbat = false) {
     .map((f, i) => `${HEBREW_LETTERS[i] || i + 1}. ${escapeHtml(f.title)}: ${Number(f.score)}%`)
     .join(' · ');
 
-  const fullGapFactorsBox = gapFactors.length
-    ? `<div class="print-full-gap-breakdown print-only-twopage">
-         <div class="print-extra-box-title">פירוט מדד פער המציאות בכתבה זו (${Number(story.gapScore)}% · ${escapeHtml(story.gapLabel || 'פער גבוה')})</div>
-         <div class="print-gap-breakdown-cols">
-           ${gapFactors
-             .map(
-               (f, i) => `
-                 <div class="print-gap-breakdown-item">
-                   <strong>${HEBREW_LETTERS[i] || i + 1}. ${escapeHtml(f.title)} (${Number(f.score)}%)</strong>
-                   <p>${escapeHtml(f.detail || '')}</p>
-                 </div>
-               `
-             )
-             .join('')}
-         </div>
-       </div>`
-    : '';
+  // Block 1: Story Headline + Gap Box + Part א (Agreed Dry Facts)
+  const blockPartA = `
+    <div class="print-atomic-block print-block-part-a" data-block-kind="part-a">
+      <div class="print-story-header">
+        <div>
+          <div class="rubric-kicker">
+            ${escapeHtml(ordLabel)} מתוך ${total} · ${escapeHtml(story.category)}
+          </div>
+          <h2 class="print-story-headline">${escapeHtml(story.title)}</h2>
+        </div>
+        <div class="print-gap-box">
+          <div class="print-gap-label">מדד פער המציאות</div>
+          <div class="print-gap-score">${Number(story.gapScore)}% · ${escapeHtml(story.gapLabel || 'פער גבוה')}</div>
+          ${gapFactorsLine ? `<div class="print-gap-factors">${gapFactorsLine}</div>` : ''}
+        </div>
+      </div>
 
-  const extraBoxHtml = renderPrintExtraSummaryBox(story);
+      <section class="print-facts-section">
+        <div class="print-section-head">
+          <h3>א. הדיווח העובדתי המוסכם</h3>
+          <span>עובדות מתועדות המופיעות בכל כלי התקשורת — ללא פרשנות</span>
+        </div>
+        <div class="newspaper-two-cols">${factsCols}</div>
+        ${
+          story.disputedFacts
+            ? `<div class="disputed-footnote"><strong>במחלוקת עובדתית:</strong> ${escapeHtml(story.disputedFacts)}</div>`
+            : ''
+        }
+      </section>
+    </div>
+  `;
+
+  // Block 2: Clear Major Visual Divider #1 + Part ב (All-Sides Coverage: Avi & Noa)
+  const blockPartBMain = `
+    <div class="print-atomic-block print-block-part-b-main" data-block-kind="part-b-main">
+      <div class="print-major-divider" aria-hidden="true"></div>
+      <div class="print-coverage-band-header">
+        <h3>ב. הסיקור החדשותי מכל הצדדים — אותו אירוע בעולמות שונים</h3>
+        <span>השוואה מלאה בין המסגור, השטחים המתים וגזירי העיתונות בכל צד</span>
+      </div>
+      <div class="persona-exposure-dual print-dual-cols">
+        ${renderPersonaColumn(story, 'right', { forPrint: true })}
+        ${renderPersonaColumn(story, 'left', { forPrint: true })}
+      </div>
+    </div>
+  `;
+
+  // Block 3 (Optional): Tightly Attached Continuation of Part ב — Full Uncensored Chani, Rami & Clara Columns!
+  const extraKeys = [];
+  if (story.harediFeed && story.harediFeed.summary) extraKeys.push('haredi');
+  if (story.arabFeed && story.arabFeed.summary) extraKeys.push('arab');
+  if (story.worldFeed && story.worldFeed.summary) extraKeys.push('world');
+
+  let blockPartBExtras = '';
+  if (extraKeys.length > 0) {
+    const extraNames = extraKeys.map((k) => PERSONA_META[k].name).join(', ');
+    const colsClass =
+      extraKeys.length === 1
+        ? 'print-extras-cols-1'
+        : extraKeys.length === 3
+          ? 'print-extras-cols-3'
+          : 'print-extras-cols-2';
+
+    blockPartBExtras = `
+      <div class="print-atomic-block print-block-part-b-extras" data-block-kind="part-b-extras">
+        <div class="print-extras-subbanner">
+          <strong>נקודות מבט נוספות בסיקור האירוע (${escapeHtml(extraNames)})</strong>
+          <span>מסגור הסיפור, השטחים המתים וגזירי העיתונות בכל זווית</span>
+        </div>
+        <div class="print-extras-full-grid ${colsClass}">
+          ${extraKeys.map((k) => renderPersonaColumn(story, k, { forPrint: true })).join('')}
+        </div>
+      </div>
+    `;
+  }
+
+  // Block 4: Clear Major Visual Divider #2 + Part ג (Separated Third Section: Truth Dialogue / Shabbat Table)
   const synthesisHeadingText = isShabbat
     ? 'ג. סביב שולחן השבת — מה רואים כשמחברים את שתי התמונות?'
     : 'ג. המשך לשיחת אמת — מה רואים כשמחברים את שתי התמונות?';
   const questionKickerText = isShabbat
     ? 'השאלה שבאמת צריך לשאול סביב שולחן השבת:'
     : 'השאלה שבאמת צריך לשאול בשיחת אמת:';
-  const continuationRightLabel = isShabbat
-    ? 'זוויות נוספות וסביב שולחן השבת'
-    : 'זוויות נוספות והמשך לשיחת אמת';
   const printFooterEditionLabel = isShabbat
     ? 'מַרְאָה כְּפוּלָה — גיליון דפוס מיוחד לשבת · מיזם חברתי עצמאי ללא מטרות רווח'
     : 'מַרְאָה כְּפוּלָה — מהדורת דפוס של היומון · מיזם חברתי עצמאי ללא מטרות רווח';
 
-  return `
-    <article class="print-broadsheet-story print-story-pagebreak" data-print-story-idx="${idx}">
-      <div class="print-story-top-group">
-        <div class="print-running-folio">
-          <span>מַרְאָה כְּפוּלָה · ${escapeHtml(editionTitleState || story.editionDate)}</span>
-          <span data-story-folio-idx="${idx}">${ARTICLE_ORDINALS[idx] || `כתבה ${idx + 1}`} מתוך ${total}</span>
+  const blockPartC = `
+    <div class="print-atomic-block print-block-part-c" data-block-kind="part-c">
+      <div class="print-major-divider print-major-divider-before-c" aria-hidden="true"></div>
+      <footer class="print-part-c-box">
+        <div>
+          <h3 class="synthesis-heading">${synthesisHeadingText}</h3>
+          <p class="synthesis-text">${escapeHtml(story.commonGround || '')}</p>
         </div>
-
-        <div class="print-story-header">
-          <div>
-            <div class="rubric-kicker">
-              ${ARTICLE_ORDINALS[idx] || `כתבה ${idx + 1}`} · ${escapeHtml(story.category)}
-            </div>
-            <h2 class="print-story-headline">${escapeHtml(story.title)}</h2>
-          </div>
-          <div class="print-gap-box">
-            <div class="print-gap-label">מדד פער המציאות</div>
-            <div class="print-gap-score">${Number(story.gapScore)}% · ${escapeHtml(story.gapLabel || 'פער גבוה')}</div>
-            ${gapFactorsLine ? `<div class="print-gap-factors">${gapFactorsLine}</div>` : ''}
-          </div>
-        </div>
-
-        <section class="print-facts-section">
-          <div class="print-section-head">
-            <h3>א. הדיווח העובדתי המוסכם</h3>
-            <span>עובדות מתועדות המופיעות בכל כלי התקשורת — ללא פרשנות</span>
-          </div>
-          <div class="newspaper-two-cols">${factsCols}</div>
-          ${
-            story.disputedFacts
-              ? `<div class="disputed-footnote"><strong>במחלוקת עובדתית:</strong> ${escapeHtml(story.disputedFacts)}</div>`
-              : ''
-          }
-        </section>
-
-        <section class="print-dual-section">
-          <div class="print-section-head">
-            <h3>ב. אותו אירוע, שני עולמות — הפיד של אבי מול הפיד של נועה</h3>
-            <span>השוואה ישירה בין המסגור, השטחים המתים והציטוטים בכל צד</span>
-          </div>
-          <div class="persona-exposure-dual print-dual-cols">
-            ${renderPersonaColumn(story, 'right', { forPrint: true })}
-            ${renderPersonaColumn(story, 'left', { forPrint: true })}
-          </div>
-        </section>
-      </div>
-
-      <div class="print-story-bottom-group">
-        <div class="print-continuation-header">
-          <span>מַרְאָה כְּפוּלָה · המשך ${ARTICLE_ORDINALS[idx] || `כתבה ${idx + 1}`}: ${escapeHtml(story.title)}</span>
-          <span data-story-cont-folio-idx="${idx}">${continuationRightLabel}</span>
-        </div>
-
-        ${fullGapFactorsBox}
-
-        ${extraBoxHtml}
-
-        <footer class="print-shabbat-box">
-          <div>
-            <h3 class="synthesis-heading">${synthesisHeadingText}</h3>
-            <p class="synthesis-text">${escapeHtml(story.commonGround || '')}</p>
-          </div>
-          ${
-            story.shabbatQuestion
-              ? `<div class="shabbat-question-callout">
-                  <div class="shabbat-question-kicker">${questionKickerText}</div>
-                  <p class="shabbat-question-text">״${escapeHtml(story.shabbatQuestion)}״</p>
-                </div>`
-              : ''
-          }
-        </footer>
-
         ${
-          idx === total - 1
-            ? `<div class="print-edition-footer">
-                 <span>${printFooterEditionLabel}</span>
-                 <span>לקריאה אינטראקטיבית וקישורים לכתבות המקור: ${escapeHtml(window.location.origin)}</span>
-               </div>`
+          story.shabbatQuestion
+            ? `<div class="shabbat-question-callout">
+                <div class="shabbat-question-kicker">${questionKickerText}</div>
+                <p class="shabbat-question-text">״${escapeHtml(story.shabbatQuestion)}״</p>
+              </div>`
             : ''
         }
-      </div>
-    </article>
-  `;
-}
-
-function calibratePrintStoryPageFits(sheet) {
-  // Measure each story at exact A4 printable width (188mm) with true print CSS rules active
-  // so every story either fits completely onto 1 balanced A4 page (standard or compact)
-  // OR cleanly breaks onto a rich 2-page spread without EVER splitting any opinion column!
-  const A4_SINGLE_PAGE_MAX_PX = 1036; // ~274mm printable height (297mm - 19.5mm margins - safety buffer)
-  sheet.classList.add('is-measuring-print');
-  let pageCursor = 2; // Page 1 is always the dedicated Front Cover
-  const startPages = [];
-  const pageSpans = [];
-  try {
-    const storyEls = sheet.querySelectorAll('.print-broadsheet-story');
-    storyEls.forEach((el, idx) => {
-      el.classList.remove('is-compact-fit', 'is-two-page-spread');
-      el.style.minHeight = '0';
-      const naturalH = el.scrollHeight;
-      let span = 1;
-
-      if (naturalH > A4_SINGLE_PAGE_MAX_PX) {
-        el.classList.add('is-compact-fit');
-        const compactH = el.scrollHeight;
-        if (compactH > A4_SINGLE_PAGE_MAX_PX) {
-          el.classList.remove('is-compact-fit');
-          el.classList.add('is-two-page-spread');
-          span = 2;
-        }
+      </footer>
+      ${
+        idx === total - 1
+          ? `<div class="print-edition-footer">
+               <span>${printFooterEditionLabel}</span>
+               <span>לקריאה אינטראקטיבית וקישורים לכתבות המקור: ${escapeHtml(window.location.origin)}</span>
+             </div>`
+          : ''
       }
-      el.style.minHeight = '';
-      startPages[idx] = pageCursor;
-      pageSpans[idx] = span;
-      pageCursor += span;
-    });
-  } finally {
-    sheet.classList.remove('is-measuring-print');
-  }
+    </div>
+  `;
 
-  const totalPages = pageCursor - 1;
-  const totalStories = startPages.length;
-  startPages.forEach((startPg, idx) => {
-    const span = pageSpans[idx];
-    const ordLabel = ARTICLE_ORDINALS[idx] || `כתבה ${idx + 1}`;
-    const pageText = span === 2 ? `עמודים ${startPg}–${startPg + 1}` : `עמוד ${startPg}`;
-    const coverOrdEl = sheet.querySelector(`[data-cover-ord-idx="${idx}"]`);
-    if (coverOrdEl) {
-      coverOrdEl.textContent = `${ordLabel} · ${pageText}`;
-    }
-    const folioEl = sheet.querySelector(`[data-story-folio-idx="${idx}"]`);
-    if (folioEl) {
-      folioEl.textContent = `${ordLabel} מתוך ${totalStories} · עמוד ${startPg} מתוך ${totalPages}`;
-    }
-    const contFolioEl = sheet.querySelector(`[data-story-cont-folio-idx="${idx}"]`);
-    if (contFolioEl && span === 2) {
-      contFolioEl.textContent = `עמוד ${startPg + 1} מתוך ${totalPages}`;
-    }
-  });
-  const totalCoverEl = sheet.querySelector('[data-cover-total-pages="1"]');
-  if (totalCoverEl) {
-    totalCoverEl.textContent = `שער הגיליון · עמוד 1 מתוך ${totalPages}`;
-  }
+  return {
+    ordLabel,
+    title: story.title || '',
+    blocksHtml: [blockPartA, blockPartBMain, blockPartBExtras, blockPartC].filter(Boolean)
+  };
 }
 
 function populatePrintEditionSheet() {
   const sheet = document.getElementById('print-edition-sheet');
   if (!sheet) return false;
   const isShabbat = isActiveEditionShabbat();
-  const stories = storiesState.slice(0, isShabbat ? 6 : 6);
+  const maxStories = isShabbat ? 6 : 3;
+  const stories = storiesState.slice(0, maxStories);
   if (!stories.length) {
     sheet.innerHTML = '';
     return false;
   }
 
-  const coverHtml = renderFrontPageCoverHtml(stories, isShabbat);
-  const storiesHtml = stories
-    .map((s, idx) => renderSinglePrintStory(s, idx, stories.length, isShabbat))
+  const storyDescriptors = stories.map((s, idx) =>
+    buildStoryPrintBlocksHtml(s, idx, stories.length, isShabbat)
+  );
+
+  // Phase 1: Offscreen measurement at exact A4 width (188mm) so every physical A4 page gets
+  // the "מַרְאָה כְּפוּלָה" masthead at the top and zero opinion columns ever split across pages.
+  sheet.classList.add('is-measuring-print');
+  const pagesData = [];
+
+  try {
+    sheet.innerHTML = `
+      <div id="print-a4-ruler" style="height:267mm;width:100%"></div>
+      <div id="print-measure-first-masthead">${renderPrintPageMastheadHtml({
+        isShabbat,
+        isFirstPage: true,
+        storyOrdLabel: storyDescriptors[0].ordLabel,
+        totalStories: stories.length
+      })}</div>
+      <div id="print-measure-inner-masthead">${renderPrintPageMastheadHtml({
+        isShabbat,
+        isFirstPage: false,
+        storyOrdLabel: storyDescriptors[0].ordLabel,
+        totalStories: stories.length
+      })}</div>
+      <div id="print-measure-cont-bar">
+        <div class="print-story-cont-strip">
+          <span>המשך כתבה ראשונה: ${escapeHtml(storyDescriptors[0].title)}</span>
+          <span>המשך הכתבה</span>
+        </div>
+      </div>
+      <div id="print-measure-staging"></div>
+    `;
+
+    const maxPagePx =
+      document.getElementById('print-a4-ruler')?.getBoundingClientRect().height || 1008;
+    const firstMastheadPx =
+      document.getElementById('print-measure-first-masthead')?.getBoundingClientRect().height || 86;
+    const innerMastheadPx =
+      document.getElementById('print-measure-inner-masthead')?.getBoundingClientRect().height || 66;
+    const contBarPx =
+      document.getElementById('print-measure-cont-bar')?.getBoundingClientRect().height || 24;
+    const staging = document.getElementById('print-measure-staging');
+
+    const measureBlockOuterHeight = (el) => {
+      const rect = el.getBoundingClientRect();
+      const cs = window.getComputedStyle(el);
+      return (
+        rect.height +
+        (parseFloat(cs.marginTop) || 0) +
+        (parseFloat(cs.marginBottom) || 0)
+      );
+    };
+
+    storyDescriptors.forEach((desc) => {
+      staging.innerHTML = desc.blocksHtml.join('');
+      const blockEls = Array.from(staging.children);
+
+      const isGlobalFirstPage = pagesData.length === 0;
+      const page1Budget = maxPagePx - (isGlobalFirstPage ? firstMastheadPx : innerMastheadPx);
+      const contPageBudget = maxPagePx - innerMastheadPx - contBarPx;
+
+      // Check if Part א + Avi/Noa (blocks 0 & 1) are just slightly taller than page1Budget;
+      // if gentle compacting lets them stay together on the story's opening page, enable it.
+      if (blockEls.length >= 2) {
+        const h0 = measureBlockOuterHeight(blockEls[0]);
+        const h1 = measureBlockOuterHeight(blockEls[1]);
+        if (h0 + h1 > page1Budget) {
+          blockEls[0].classList.add('is-tight-print');
+          blockEls[1].classList.add('is-tight-print');
+          const h0Tight = measureBlockOuterHeight(blockEls[0]);
+          const h1Tight = measureBlockOuterHeight(blockEls[1]);
+          if (h0Tight + h1Tight > page1Budget) {
+            blockEls[0].classList.remove('is-tight-print');
+            if (h1 > contPageBudget) {
+              blockEls[1].classList.add('is-tight-print');
+            } else {
+              blockEls[1].classList.remove('is-tight-print');
+            }
+          }
+        }
+      }
+
+      // Similarly, if Extra Perspectives + Part ג (blocks 2 & 3) land on Page 2 of the story and
+      // are just slightly taller than contPageBudget, gently tighten them so Part ג isn't orphaned alone on Page 3!
+      if (blockEls.length === 4) {
+        const h2 = measureBlockOuterHeight(blockEls[2]);
+        const h3 = measureBlockOuterHeight(blockEls[3]);
+        if (h2 + h3 > contPageBudget) {
+          blockEls[2].classList.add('is-tight-print');
+          blockEls[3].classList.add('is-tight-print');
+          const h2Tight = measureBlockOuterHeight(blockEls[2]);
+          const h3Tight = measureBlockOuterHeight(blockEls[3]);
+          if (h2Tight + h3Tight > contPageBudget) {
+            blockEls[2].classList.remove('is-tight-print');
+            blockEls[3].classList.remove('is-tight-print');
+          }
+        }
+      }
+
+      // Also ensure no single individual block (e.g. a very rich 3-persona extras block) exceeds a page budget
+      blockEls.forEach((el, bIdx) => {
+        const singleBudget = bIdx === 0 ? page1Budget : contPageBudget;
+        if (measureBlockOuterHeight(el) > singleBudget) {
+          el.classList.add('is-tight-print');
+        }
+      });
+
+      // Greedy top-down packing into explicit A4 pages for this story
+      let curPage = {
+        isFirstPage: pagesData.length === 0,
+        isContinuation: false,
+        ordLabel: desc.ordLabel,
+        storyTitle: desc.title,
+        blocksHtml: []
+      };
+      let usedPx = 0;
+      let curBudget = curPage.isFirstPage
+        ? maxPagePx - firstMastheadPx
+        : maxPagePx - innerMastheadPx;
+
+      blockEls.forEach((el) => {
+        const bHeight = measureBlockOuterHeight(el);
+        if (curPage.blocksHtml.length > 0 && usedPx + bHeight > curBudget) {
+          pagesData.push(curPage);
+          curPage = {
+            isFirstPage: false,
+            isContinuation: true,
+            ordLabel: desc.ordLabel,
+            storyTitle: desc.title,
+            blocksHtml: [el.outerHTML]
+          };
+          usedPx = bHeight;
+          curBudget = contPageBudget;
+        } else {
+          curPage.blocksHtml.push(el.outerHTML);
+          usedPx += bHeight;
+        }
+      });
+
+      if (curPage.blocksHtml.length > 0) {
+        pagesData.push(curPage);
+      }
+    });
+  } finally {
+    sheet.classList.remove('is-measuring-print');
+  }
+
+  // Phase 2: Render final explicit <section class="print-a4-page"> sheets with per-page masthead & exact page numbers!
+  const totalPages = pagesData.length;
+  sheet.innerHTML = pagesData
+    .map((pg, pIdx) => {
+      const mastheadHtml = renderPrintPageMastheadHtml({
+        isShabbat,
+        isFirstPage: pg.isFirstPage,
+        storyOrdLabel: pg.ordLabel,
+        totalStories: stories.length
+      });
+      const contStripHtml = pg.isContinuation
+        ? `<div class="print-story-cont-strip">
+             <span>המשך ${escapeHtml(pg.ordLabel)}: ${escapeHtml(pg.storyTitle)}</span>
+             <span>המשך הכתבה</span>
+           </div>`
+        : '';
+      const isLastPage = pIdx === totalPages - 1;
+      return `
+        <section class="print-a4-page ${isLastPage ? 'is-last-print-page' : ''}" data-print-page-num="${pIdx + 1}">
+          ${mastheadHtml}
+          <div class="print-page-body">
+            ${contStripHtml}
+            ${pg.blocksHtml.join('')}
+          </div>
+        </section>
+      `;
+    })
     .join('');
 
-  sheet.innerHTML = `
-    ${coverHtml}
-    <div class="print-stories-wrapper">${storiesHtml}</div>
-  `;
-  calibratePrintStoryPageFits(sheet);
+  // Stamp exact "כתבה X מתוך Y · עמוד P מתוך N" in every page's masthead dateline
+  sheet.querySelectorAll('[data-print-folio="1"]').forEach((el, idx) => {
+    const ord = el.getAttribute('data-story-ord') || '';
+    const totStories = el.getAttribute('data-total-stories') || '';
+    el.textContent = `${ord} מתוך ${totStories} · עמוד ${idx + 1} מתוך ${totalPages}`;
+  });
+
   return true;
 }
 

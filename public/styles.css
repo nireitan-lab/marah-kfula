@@ -2189,6 +2189,10 @@ a:hover {
   top: -20000px !important;
   right: 0 !important;
   width: 188mm !important;
+  background: #ffffff !important;
+  color: #000000 !important;
+  font-size: 10pt !important;
+  line-height: 1.4 !important;
   visibility: hidden !important;
   pointer-events: none !important;
   z-index: -1 !important;
@@ -2196,7 +2200,7 @@ a:hover {
 
 @page {
   size: A4 portrait;
-  margin: 9.5mm 11mm 10mm;
+  margin: 9mm 11mm 10mm;
 }
 
 .print-edition-sheet,
@@ -2204,222 +2208,170 @@ a:hover {
   box-sizing: border-box;
 }
 
-.print-continuation-header,
-.print-only-twopage {
-  display: none !important;
-}
-
-/* PAGE 1: Dedicated Broadsheet Front Cover (שער הגיליון) */
-.print-edition-sheet .print-front-cover {
-  min-height: 232mm;
+/* Explicit Physical A4 Page Sheet — Natural Top-Down Flow (Zero Artificial Stretched Gaps!) */
+.print-edition-sheet .print-a4-page {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 9pt;
+  justify-content: flex-start;
+  gap: 0;
+  color: #000000;
+  background: #ffffff;
   break-inside: avoid;
   page-break-inside: avoid;
 }
 
-.print-edition-sheet .print-cover-banner {
-  font-family: var(--font-sans);
-  font-size: 8.6pt;
-  font-weight: 700;
-  color: #7A1C1C;
-  border-bottom: 1.5pt solid #000000;
-  padding-bottom: 4pt;
-  letter-spacing: 0.02em;
+.print-edition-sheet .print-a4-page:not(.is-last-print-page) {
+  break-after: page;
+  page-break-after: always;
 }
 
-.print-edition-sheet .print-cover-card {
-  border: 1pt solid #000000;
-  padding: 8pt 10pt;
+.print-edition-sheet .print-page-body {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
-  gap: 5pt;
-  background: #ffffff !important;
+  justify-content: flex-start;
+  gap: 0;
+}
+
+/* Newspaper Logo Masthead at the Top of EVERY Printed Page */
+.print-edition-sheet .print-page-masthead {
+  margin-bottom: 7pt;
   break-inside: avoid;
+  page-break-inside: avoid;
 }
 
-.print-edition-sheet .print-cover-lead {
-  border-width: 1.5pt;
-  border-right: 4pt solid #7A1C1C;
-  padding: 11pt 13pt;
-  gap: 7pt;
-}
-
-.print-edition-sheet .print-cover-card-top {
+.print-edition-sheet .print-masthead-centerpiece {
+  text-align: center;
+  padding: 0 0 4pt;
   display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 6pt;
-  border-bottom: 0.5pt solid #777777;
-  padding-bottom: 3pt;
-  font-family: var(--font-sans);
-  font-size: 7.4pt;
-  font-weight: 700;
+  flex-direction: column;
+  align-items: center;
+  gap: 2.5pt;
 }
 
-.print-edition-sheet .print-cover-ord {
-  color: #000000;
-}
-
-.print-edition-sheet .print-cover-cat {
-  color: #444444;
-}
-
-.print-edition-sheet .print-cover-gap {
-  color: #7A1C1C;
-}
-
-.print-edition-sheet .print-cover-headline {
+.print-edition-sheet .print-masthead-logo {
   font-family: var(--font-serif);
-  font-size: 12.2pt;
   font-weight: 900;
-  line-height: 1.2;
+  letter-spacing: -0.02em;
+  line-height: 1.02;
   color: #000000;
+  font-size: 21pt;
 }
 
-.print-edition-sheet .print-cover-lead .print-cover-headline {
-  font-size: 17.5pt;
-  line-height: 1.15;
+.print-edition-sheet .print-page-masthead.is-first-page .print-masthead-logo {
+  font-size: 27pt;
 }
 
-.print-edition-sheet .print-cover-fact {
-  font-size: 8.5pt;
-  line-height: 1.36;
-  color: #111111;
-}
-
-.print-edition-sheet .print-cover-split {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8pt;
-  border-top: 0.5pt dotted #555555;
-  padding-top: 4pt;
-  font-size: 8.0pt;
-  line-height: 1.34;
-  color: #111111;
-}
-
-.print-edition-sheet .print-cover-split > div:first-child {
-  border-left: 0.5pt solid #999999;
-  padding-left: 7pt;
-}
-
-.print-edition-sheet .print-cover-question {
-  border-top: 0.5pt solid #888888;
-  padding-top: 4pt;
-  font-family: var(--font-serif);
-  font-size: 8.5pt;
-  font-weight: 700;
-  line-height: 1.32;
-  color: #000000;
-}
-
-.print-edition-sheet .print-cover-grid-2 {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10pt;
-  flex: 1;
-}
-
-.print-edition-sheet .print-cover-grid-6 {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 7pt;
-  flex: 1;
-}
-
-.print-edition-sheet .print-cover-grid-6 .print-cover-card {
-  padding: 6.5pt 8.5pt;
-  gap: 3.5pt;
-}
-
-.print-edition-sheet .print-cover-grid-6 .print-cover-headline {
-  font-size: 10.6pt;
-}
-
-.print-edition-sheet .print-cover-grid-6 .print-cover-fact,
-.print-edition-sheet .print-cover-grid-6 .print-cover-split,
-.print-edition-sheet .print-cover-grid-6 .print-cover-question {
-  font-size: 7.4pt;
-  line-height: 1.28;
-}
-
-.print-edition-sheet .print-cover-guide {
-  border-top: 1.5pt double #000000;
-  padding-top: 5pt;
-  display: flex;
-  justify-content: space-between;
-  gap: 10pt;
+.print-edition-sheet .print-masthead-shabbat-ribbon {
+  display: inline-block;
+  padding: 1.5pt 10pt 2pt;
+  background-color: #7A1C1C !important;
+  color: #ffffff !important;
+  border: 0.75pt solid #000000;
   font-family: var(--font-sans);
-  font-size: 7.3pt;
-  color: #222222;
+  font-size: 6.8pt;
+  font-weight: 700;
+  letter-spacing: 0.03em;
 }
 
-/* INNER PAGES: 1 Complete Broadsheet Story Per Page by Default (Zero Opinion Column Overflow!) */
-.print-edition-sheet .print-broadsheet-story {
-  min-height: 270mm;
+.print-edition-sheet .print-masthead-dateline {
+  border-top: 2.2pt solid #000000;
+  border-bottom: 0.85pt solid #000000;
+  position: relative;
+  padding: 3.5pt 3pt 3pt;
   display: flex;
-  flex-direction: column;
+  align-items: center;
   justify-content: space-between;
-  gap: 4pt;
+  gap: 8pt;
+  font-family: var(--font-sans);
+  font-size: 7.2pt;
+  font-weight: 600;
   color: #000000;
 }
 
-.print-edition-sheet .print-story-pagebreak {
-  break-before: page;
-  page-break-before: always;
+.print-edition-sheet .print-masthead-dateline::before {
+  content: '';
+  display: block;
+  position: absolute;
+  top: 1.2pt;
+  right: 0;
+  left: 0;
+  border-top: 0.65pt solid #000000;
 }
 
-.print-edition-sheet .print-story-top-group,
-.print-edition-sheet .print-story-bottom-group {
-  display: flex;
-  flex-direction: column;
-  gap: 4pt;
+.print-edition-sheet .print-page-masthead.is-shabbat .print-masthead-dateline {
+  border-top-color: #7A1C1C;
+  background-color: #F5EAE1 !important;
+  padding-right: 6pt;
+  padding-left: 6pt;
 }
 
-.print-edition-sheet .print-running-folio {
+.print-edition-sheet .print-page-masthead.is-shabbat .print-masthead-dateline::before {
+  border-top-color: #7A1C1C;
+}
+
+.print-edition-sheet .print-masthead-edition {
+  font-family: var(--font-serif);
+  font-size: 8.3pt;
+  font-weight: 700;
+}
+
+.print-edition-sheet .print-page-masthead.is-shabbat .print-masthead-edition {
+  color: #7A1C1C;
+  font-weight: 900;
+}
+
+.print-edition-sheet .print-masthead-folio {
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Continuation Sub-Strip at top of Page 2 of a story (right under the Page Masthead) */
+.print-edition-sheet .print-story-cont-strip {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  border-bottom: 1.5pt double #000000;
-  padding-bottom: 2pt;
+  gap: 8pt;
+  background-color: #F4EFE6 !important;
+  border: 0.75pt solid #000000;
+  padding: 2.5pt 7pt;
+  margin-bottom: 5.5pt;
   font-family: var(--font-sans);
   font-size: 7.1pt;
   font-weight: 700;
-  color: #333333;
+  color: #171513;
 }
 
-.print-edition-sheet .print-story-header {
-  display: grid;
-  grid-template-columns: 1fr 154pt;
-  gap: 9pt;
-  align-items: start;
-  padding-bottom: 4pt;
-  border-bottom: 1pt solid #000000;
+.print-edition-sheet .print-atomic-block {
   break-inside: avoid !important;
   page-break-inside: avoid !important;
 }
 
+/* Story Header + Part א (Agreed Dry Facts) */
+.print-edition-sheet .print-story-header {
+  display: grid;
+  grid-template-columns: 1fr 158pt;
+  gap: 10pt;
+  align-items: start;
+  padding-bottom: 5pt;
+  border-bottom: 1pt solid #000000;
+}
+
 .print-edition-sheet .print-story-header .rubric-kicker {
-  font-size: 7.1pt !important;
-  margin-bottom: 1.5pt !important;
+  font-size: 7.2pt !important;
+  margin-bottom: 2pt !important;
 }
 
 .print-edition-sheet .print-story-headline {
   font-family: var(--font-serif);
-  font-size: 14.2pt;
+  font-size: 15.2pt;
   font-weight: 900;
-  line-height: 1.14;
+  line-height: 1.15;
   color: #000000;
 }
 
 .print-edition-sheet .print-gap-box {
   border: 1pt solid #000000;
-  padding: 3.5pt 6pt;
+  padding: 4pt 6.5pt;
   background: #ffffff !important;
   font-family: var(--font-sans);
 }
@@ -2432,15 +2384,15 @@ a:hover {
 
 .print-edition-sheet .print-gap-score {
   font-family: var(--font-serif);
-  font-size: 10.6pt;
+  font-size: 10.8pt;
   font-weight: 900;
   color: #7A1C1C;
   margin: 0.5pt 0 1.5pt;
 }
 
 .print-edition-sheet .print-gap-factors {
-  font-size: 6.2pt;
-  line-height: 1.25;
+  font-size: 6.3pt;
+  line-height: 1.26;
   color: #222222;
   border-top: 0.5pt dotted #666666;
   padding-top: 1.5pt;
@@ -2451,25 +2403,21 @@ a:hover {
   align-items: baseline;
   justify-content: space-between;
   gap: 8pt;
-  margin-bottom: 2.5pt;
+  margin-bottom: 3.5pt;
   font-family: var(--font-sans);
-  font-size: 6.9pt;
+  font-size: 7.0pt;
   color: #444444;
-  break-after: avoid !important;
 }
 
 .print-edition-sheet .print-section-head h3 {
   font-family: var(--font-serif);
-  font-size: 9.8pt;
+  font-size: 10.4pt;
   font-weight: 900;
   color: #000000;
 }
 
 .print-edition-sheet .print-facts-section {
-  padding: 2.5pt 0 3.5pt;
-  border-bottom: 1pt solid #000000;
-  break-inside: avoid !important;
-  page-break-inside: avoid !important;
+  padding: 4.5pt 0 2pt;
 }
 
 .print-edition-sheet .newspaper-two-cols {
@@ -2481,39 +2429,67 @@ a:hover {
 .print-edition-sheet .newspaper-fact-col {
   display: flex !important;
   flex-direction: column !important;
-  gap: 2.5pt !important;
+  gap: 3pt !important;
 }
 
 .print-edition-sheet .newspaper-fact-col:first-child {
-  padding-left: 8pt !important;
+  padding-left: 9pt !important;
   border-left: 0.75pt solid #777777 !important;
 }
 
 .print-edition-sheet .newspaper-fact-col:last-child {
-  padding-right: 8pt !important;
+  padding-right: 9pt !important;
 }
 
 .print-edition-sheet .news-fact-paragraph {
-  font-size: 8.1pt !important;
-  line-height: 1.32 !important;
+  font-size: 8.4pt !important;
+  line-height: 1.36 !important;
   color: #000000 !important;
 }
 
 .print-edition-sheet .disputed-footnote {
-  margin-top: 3pt !important;
-  padding: 2.5pt 6pt !important;
-  background: #ffffff !important;
+  margin-top: 4.5pt !important;
+  padding: 3pt 7pt !important;
+  background: #FAF6EE !important;
   border-top: 0.75pt dotted #000000 !important;
   border-bottom: 0.75pt dotted #000000 !important;
-  font-size: 7.6pt !important;
-  line-height: 1.29 !important;
+  font-size: 7.8pt !important;
+  line-height: 1.32 !important;
 }
 
-/* Side-by-Side Two-Column Newspaper Spread for Avi & Noa — STRICTLY NEVER SPLIT ACROSS PAGES */
-.print-edition-sheet .print-dual-section {
-  padding: 2pt 0 1pt;
-  break-inside: avoid !important;
-  page-break-inside: avoid !important;
+/* CLEAR MAJOR EDITORIAL DOUBLE-RULE DIVIDERS BEFORE & AFTER PART ב (ALL-SIDES COVERAGE) */
+.print-edition-sheet .print-major-divider {
+  margin: 8.5pt 0 7pt;
+  border-top: 2.2pt solid #000000;
+  border-bottom: 0.75pt solid #000000;
+  height: 3.2pt;
+}
+
+/* Hide leading divider if a block happens to be the very first block at the top of a continuation page */
+.print-edition-sheet .print-story-cont-strip + .print-atomic-block > .print-major-divider {
+  display: none;
+}
+
+/* PART ב: ALL-SIDES NEWS COVERAGE (Avi & Noa + Tightly Connected Full Chani/Rami/Clara Columns) */
+.print-edition-sheet .print-coverage-band-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8pt;
+  background-color: #EDE6D8 !important;
+  border: 1pt solid #000000;
+  border-bottom: none;
+  padding: 4pt 8pt;
+  font-family: var(--font-sans);
+  font-size: 6.9pt;
+  color: #333333;
+}
+
+.print-edition-sheet .print-coverage-band-header h3 {
+  font-family: var(--font-serif);
+  font-size: 10.4pt;
+  font-weight: 900;
+  color: #000000;
 }
 
 .print-edition-sheet .print-dual-cols {
@@ -2521,415 +2497,270 @@ a:hover {
   grid-template-columns: 1fr 1fr !important;
   gap: 0 !important;
   background: #ffffff !important;
-  border-top: 1.5pt solid #000000 !important;
-  border-bottom: 1pt solid #000000 !important;
-  break-inside: avoid !important;
-  page-break-inside: avoid !important;
+  border: 1pt solid #000000 !important;
 }
 
-.print-edition-sheet .print-dual-cols .exposure-column {
-  padding: 5pt 8pt !important;
-  gap: 4pt !important;
+.print-edition-sheet .print-dual-cols .exposure-column,
+.print-edition-sheet .print-extras-full-grid .exposure-column {
+  padding: 6pt 8.5pt !important;
+  gap: 4.5pt !important;
+  display: flex !important;
+  flex-direction: column !important;
+  background: #ffffff !important;
+  border: none !important;
   break-inside: avoid !important;
   page-break-inside: avoid !important;
 }
 
 .print-edition-sheet .print-dual-cols .exposure-column:first-child {
-  border-left: 0.75pt solid #000000 !important;
-  border-bottom: none !important;
-  padding-right: 2pt !important;
+  border-left: 0.85pt solid #000000 !important;
 }
 
-.print-edition-sheet .print-dual-cols .exposure-column:last-child {
-  padding-left: 2pt !important;
+/* Extra Perspectives (Chani, Rami, Clara) — TIGHTLY CONNECTED inside Part ב (only 5pt gap when on same page!) */
+.print-edition-sheet .print-block-part-b-extras {
+  margin-top: 5pt;
 }
 
-.print-edition-sheet .print-dual-cols .exposure-persona-banner {
+.print-edition-sheet .print-story-cont-strip + .print-block-part-b-extras {
+  margin-top: 0;
+}
+
+.print-edition-sheet .print-extras-subbanner {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8pt;
+  background-color: #F3EDE2 !important;
+  border: 1pt solid #000000;
+  border-bottom: none;
+  padding: 3.5pt 8pt;
+  font-family: var(--font-sans);
+  font-size: 6.8pt;
+  color: #333333;
+}
+
+.print-edition-sheet .print-extras-subbanner strong {
+  font-family: var(--font-serif);
+  font-size: 9.6pt;
+  font-weight: 900;
+  color: #7A1C1C;
+}
+
+.print-edition-sheet .print-extras-full-grid {
+  display: grid !important;
+  gap: 0 !important;
+  background: #ffffff !important;
+  border: 1pt solid #000000 !important;
+}
+
+.print-edition-sheet .print-extras-cols-1 {
+  grid-template-columns: 1fr !important;
+}
+
+.print-edition-sheet .print-extras-cols-2 {
+  grid-template-columns: 1fr 1fr !important;
+}
+
+.print-edition-sheet .print-extras-cols-2 .exposure-column:first-child {
+  border-left: 0.85pt solid #000000 !important;
+}
+
+.print-edition-sheet .print-extras-cols-3 {
+  grid-template-columns: repeat(3, 1fr) !important;
+}
+
+.print-edition-sheet .print-extras-cols-3 .exposure-column {
+  padding: 5.5pt 6.5pt !important;
+}
+
+.print-edition-sheet .print-extras-cols-3 .exposure-column:not(:last-child) {
+  border-left: 0.85pt solid #000000 !important;
+}
+
+/* Shared Persona Column Typography in Print (Identical Richness Across Avi, Noa, Chani, Rami & Clara!) */
+.print-edition-sheet .exposure-persona-banner {
   gap: 6pt !important;
-  padding-bottom: 3.5pt !important;
+  padding-bottom: 4pt !important;
   border-bottom: 0.75pt solid #888888 !important;
 }
 
-.print-edition-sheet .print-dual-cols .exposure-portrait-box {
+.print-edition-sheet .exposure-portrait-box {
   width: 28pt !important;
   height: 28pt !important;
   border: 0.75pt solid #000000 !important;
   background: #ffffff !important;
+  flex-shrink: 0 !important;
 }
 
-.print-edition-sheet .print-dual-cols .exposure-side-kicker {
+.print-edition-sheet .exposure-column .rubric-kicker {
   font-size: 6.5pt !important;
 }
 
-.print-edition-sheet .print-dual-cols .exposure-title {
+.print-edition-sheet .exposure-title {
   font-size: 9.6pt !important;
+  line-height: 1.16 !important;
   color: #000000 !important;
 }
 
-.print-edition-sheet .print-dual-cols .exposure-outlets-line {
+.print-edition-sheet .exposure-outlets-line {
   font-size: 6.5pt !important;
   color: #333333 !important;
 }
 
-.print-edition-sheet .print-dual-cols .exposure-narrative {
+.print-edition-sheet .exposure-narrative {
+  font-size: 8.2pt !important;
+  line-height: 1.35 !important;
+  color: #000000 !important;
+}
+
+.print-edition-sheet .exposure-insights-stack {
+  padding: 4pt 0 !important;
+  gap: 3.5pt !important;
+  border-top: 0.5pt dotted #555555 !important;
+  border-bottom: 0.5pt dotted #555555 !important;
+}
+
+.print-edition-sheet .exposure-insight-item {
+  font-size: 7.7pt !important;
+  line-height: 1.31 !important;
+  color: #111111 !important;
+}
+
+.print-edition-sheet .insight-label {
+  font-size: 6.6pt !important;
+  margin-bottom: 1pt !important;
+  color: #7A1C1C !important;
+}
+
+.print-edition-sheet .clippings-header {
+  font-size: 6.7pt !important;
+  font-weight: 700 !important;
+  color: #222222 !important;
+}
+
+.print-edition-sheet .clippings-stack {
+  gap: 3.5pt !important;
+}
+
+.print-edition-sheet .press-clipping {
+  background: #FAF8F3 !important;
+  border: 0.75pt solid #777777 !important;
+  padding: 4pt 6pt !important;
+  gap: 2pt !important;
+  break-inside: avoid !important;
+  page-break-inside: avoid !important;
+}
+
+.print-edition-sheet .clipping-outlet-bar {
+  padding-bottom: 1.5pt !important;
+}
+
+.print-edition-sheet .clipping-outlet-name {
+  font-size: 7.0pt !important;
+}
+
+.print-edition-sheet .clipping-stance {
+  font-size: 6.3pt !important;
+}
+
+.print-edition-sheet .clipping-headline {
   font-size: 8.1pt !important;
+  line-height: 1.24 !important;
+}
+
+.print-edition-sheet .clipping-quote {
+  font-size: 7.5pt !important;
+  line-height: 1.29 !important;
+}
+
+/* PART ג: CLEARLY SEPARATED THIRD SECTION ("המשך לשיחת אמת" / "סביב שולחן השבת") */
+.print-edition-sheet .print-major-divider-before-c {
+  margin: 11pt 0 9pt;
+}
+
+.print-edition-sheet .print-part-c-box {
+  border: 1.5pt solid #000000;
+  border-top: 3.2pt solid #7A1C1C;
+  background-color: #FAF6EE !important;
+  padding: 8pt 11pt;
+  display: flex;
+  flex-direction: column;
+  gap: 6pt;
+  break-inside: avoid !important;
+  page-break-inside: avoid !important;
+}
+
+.print-edition-sheet .print-part-c-box .synthesis-heading {
+  font-size: 10.4pt !important;
+  margin-bottom: 2.5pt !important;
+  color: #000000 !important;
+}
+
+.print-edition-sheet .print-part-c-box .synthesis-text {
+  font-size: 8.4pt !important;
+  line-height: 1.38 !important;
+  color: #000000 !important;
+}
+
+.print-edition-sheet .print-part-c-box .shabbat-question-callout {
+  background: #ffffff !important;
+  border-top: 0.75pt solid #666666 !important;
+  border-bottom: 0.75pt solid #666666 !important;
+  border-right: 3.5pt solid #7A1C1C !important;
+  padding: 5pt 8.5pt !important;
+}
+
+.print-edition-sheet .print-part-c-box .shabbat-question-kicker {
+  font-size: 6.8pt !important;
+  margin-bottom: 2pt !important;
+}
+
+.print-edition-sheet .print-part-c-box .shabbat-question-text {
+  font-size: 9.4pt !important;
   line-height: 1.32 !important;
   color: #000000 !important;
 }
 
-.print-edition-sheet .print-dual-cols .exposure-insights-stack {
-  padding: 3.5pt 0 !important;
-  gap: 2.5pt !important;
-  border-top: 0.5pt dotted #444444 !important;
-  border-bottom: 0.5pt dotted #444444 !important;
-}
-
-.print-edition-sheet .print-dual-cols .exposure-insight-item {
-  font-size: 7.5pt !important;
-  line-height: 1.28 !important;
-}
-
-.print-edition-sheet .print-dual-cols .insight-label {
-  font-size: 6.5pt !important;
-  margin-bottom: 0.5pt !important;
-}
-
-.print-edition-sheet .print-dual-cols .clippings-header {
-  font-size: 6.6pt !important;
-  color: #222222 !important;
-}
-
-.print-edition-sheet .print-dual-cols .clippings-stack {
-  gap: 3pt !important;
-}
-
-.print-edition-sheet .print-dual-cols .press-clipping {
-  background: #ffffff !important;
-  border: 0.75pt solid #666666 !important;
-  padding: 3.5pt 5.5pt !important;
-  gap: 1.5pt !important;
-  break-inside: avoid !important;
-  page-break-inside: avoid !important;
-}
-
-.print-edition-sheet .print-dual-cols .clipping-outlet-bar {
-  padding-bottom: 1.5pt !important;
-}
-
-.print-edition-sheet .print-dual-cols .clipping-outlet-name {
-  font-size: 6.9pt !important;
-}
-
-.print-edition-sheet .print-dual-cols .clipping-stance {
-  font-size: 6.3pt !important;
-}
-
-.print-edition-sheet .print-dual-cols .clipping-headline {
-  font-size: 8.0pt !important;
-  line-height: 1.22 !important;
-}
-
-.print-edition-sheet .print-dual-cols .clipping-quote {
-  font-size: 7.35pt !important;
-  line-height: 1.26 !important;
-}
-
-/* Compact Extra Perspectives Newspaper Strip — STRICTLY NEVER SPLIT ACROSS PAGES */
-.print-edition-sheet .print-extra-perspectives-box {
-  border: 0.75pt solid #000000;
-  padding: 4pt 7pt;
-  break-inside: avoid !important;
-  page-break-inside: avoid !important;
-}
-
-.print-edition-sheet .print-extra-box-title {
-  font-family: var(--font-sans);
-  font-size: 6.8pt;
-  font-weight: 700;
-  color: #7A1C1C;
-  border-bottom: 0.5pt solid #888888;
-  padding-bottom: 1.5pt;
-  margin-bottom: 3pt;
-}
-
-.print-edition-sheet .print-extra-grid {
-  display: grid;
-  gap: 7pt;
-}
-
-.print-edition-sheet .print-extras-1 {
-  grid-template-columns: 1fr;
-}
-
-.print-edition-sheet .print-extras-2 {
-  grid-template-columns: 1fr 1fr;
-}
-
-.print-edition-sheet .print-extras-3 {
-  grid-template-columns: repeat(3, 1fr);
-}
-
-.print-edition-sheet .print-extra-col {
-  display: flex;
-  flex-direction: column;
-  gap: 2pt;
-  break-inside: avoid !important;
-  page-break-inside: avoid !important;
-}
-
-.print-edition-sheet .print-extra-head {
-  display: flex;
-  align-items: center;
-  gap: 4.5pt;
-}
-
-.print-edition-sheet .print-extra-avatar {
-  width: 20pt;
-  height: 20pt;
-  object-fit: cover;
-  border: 0.5pt solid #000000;
-  flex-shrink: 0;
-}
-
-.print-edition-sheet .print-extra-kicker {
-  font-family: var(--font-sans);
-  font-size: 6.1pt;
-  font-weight: 700;
-  color: #7A1C1C;
-}
-
-.print-edition-sheet .print-extra-name {
-  font-family: var(--font-serif);
-  font-size: 8.3pt;
-  font-weight: 900;
-  display: block;
-  line-height: 1.12;
-}
-
-.print-edition-sheet .print-extra-outlets {
-  font-family: var(--font-sans);
-  font-size: 6.1pt;
-  color: #444444;
-}
-
-.print-edition-sheet .print-extra-summary {
-  font-size: 7.5pt;
-  line-height: 1.28;
-  color: #000000;
-}
-
-.print-edition-sheet .print-extra-deep-item {
-  font-size: 7.9pt;
-  line-height: 1.34;
-  color: #111111;
-  border-top: 0.5pt dotted #888888;
-  padding-top: 2.5pt;
-}
-
-.print-edition-sheet .print-extra-quote {
-  font-size: 7.1pt;
-  line-height: 1.24;
-  border-right: 1.5pt solid #000000;
-  padding-right: 4pt;
-  font-style: italic;
-}
-
-/* Shabbat Table Box in Print — STRICTLY NEVER SPLIT ACROSS PAGES */
-.print-edition-sheet .print-shabbat-box {
-  border: 1.25pt solid #000000;
-  padding: 4.5pt 8pt;
-  display: flex;
-  flex-direction: column;
-  gap: 3.5pt;
-  background: #ffffff !important;
-  break-inside: avoid !important;
-  page-break-inside: avoid !important;
-}
-
-.print-edition-sheet .print-shabbat-box .synthesis-heading {
-  font-size: 9.2pt !important;
-  margin-bottom: 1pt !important;
-  color: #000000 !important;
-}
-
-.print-edition-sheet .print-shabbat-box .synthesis-text {
-  font-size: 8.0pt !important;
-  line-height: 1.31 !important;
-  color: #000000 !important;
-}
-
-.print-edition-sheet .print-shabbat-box .shabbat-question-callout {
-  background: #ffffff !important;
-  border-top: 0.75pt solid #666666 !important;
-  border-bottom: 0.75pt solid #666666 !important;
-  border-right: 3pt solid #7A1C1C !important;
-  padding: 3.5pt 7pt !important;
-}
-
-.print-edition-sheet .print-shabbat-box .shabbat-question-kicker {
-  font-size: 6.5pt !important;
-  margin-bottom: 1.5pt !important;
-}
-
-.print-edition-sheet .print-shabbat-box .shabbat-question-text {
-  font-size: 8.9pt !important;
-  line-height: 1.28 !important;
-  color: #000000 !important;
-}
-
 .print-edition-sheet .print-edition-footer {
-  margin-top: 2pt;
-  padding-top: 3pt;
+  margin-top: 7pt;
+  padding-top: 4pt;
   border-top: 1.25pt solid #000000;
   display: flex;
   justify-content: space-between;
   font-family: var(--font-sans);
-  font-size: 6.8pt;
+  font-size: 6.9pt;
   color: #222222;
   break-inside: avoid !important;
 }
 
-/* Tier 2 Auto-Compact Fit for denser stories so they STILL fit 100% on 1 full balanced A4 page */
-.print-edition-sheet .print-broadsheet-story.is-compact-fit {
-  gap: 2.5pt !important;
+/* Gentle Auto-Tightening Class (only applied by JS measurement when a 3-quote block slightly exceeds 1 A4 page) */
+.print-edition-sheet .is-tight-print .print-story-headline {
+  font-size: 13.6pt !important;
 }
-.print-edition-sheet .print-broadsheet-story.is-compact-fit .print-story-top-group,
-.print-edition-sheet .print-broadsheet-story.is-compact-fit .print-story-bottom-group {
-  gap: 2.5pt !important;
+.print-edition-sheet .is-tight-print .news-fact-paragraph,
+.print-edition-sheet .is-tight-print .exposure-narrative {
+  font-size: 7.65pt !important;
+  line-height: 1.27 !important;
 }
-.print-edition-sheet .print-broadsheet-story.is-compact-fit .print-story-headline {
-  font-size: 12.8pt !important;
-  line-height: 1.12 !important;
+.print-edition-sheet .is-tight-print .exposure-insight-item,
+.print-edition-sheet .is-tight-print .clipping-quote {
+  font-size: 7.1pt !important;
+  line-height: 1.23 !important;
 }
-.print-edition-sheet .print-broadsheet-story.is-compact-fit .news-fact-paragraph,
-.print-edition-sheet .print-broadsheet-story.is-compact-fit .print-dual-cols .exposure-narrative,
-.print-edition-sheet .print-broadsheet-story.is-compact-fit .print-shabbat-box .synthesis-text {
-  font-size: 7.45pt !important;
-  line-height: 1.25 !important;
+.print-edition-sheet .is-tight-print .clipping-headline {
+  font-size: 7.6pt !important;
+  line-height: 1.2 !important;
 }
-.print-edition-sheet .print-broadsheet-story.is-compact-fit .disputed-footnote,
-.print-edition-sheet .print-broadsheet-story.is-compact-fit .print-dual-cols .exposure-insight-item,
-.print-edition-sheet .print-broadsheet-story.is-compact-fit .print-dual-cols .clipping-quote,
-.print-edition-sheet .print-broadsheet-story.is-compact-fit .print-extra-summary {
-  font-size: 7.05pt !important;
-  line-height: 1.22 !important;
+.print-edition-sheet .is-tight-print .exposure-column {
+  padding: 4.5pt 6.5pt !important;
+  gap: 3pt !important;
 }
-.print-edition-sheet .print-broadsheet-story.is-compact-fit .print-dual-cols .exposure-column {
-  padding: 3.5pt 6.5pt !important;
-  gap: 2.5pt !important;
+.print-edition-sheet .is-tight-print .press-clipping {
+  padding: 3pt 4.5pt !important;
+  gap: 1.5pt !important;
 }
-.print-edition-sheet .print-broadsheet-story.is-compact-fit .print-dual-cols .press-clipping {
-  padding: 2.5pt 4.5pt !important;
-}
-.print-edition-sheet .print-broadsheet-story.is-compact-fit .print-extra-perspectives-box {
-  padding: 3pt 6pt !important;
-}
-.print-edition-sheet .print-broadsheet-story.is-compact-fit .print-shabbat-box {
-  padding: 3.5pt 6.5pt !important;
-  gap: 2.5pt !important;
-}
-.print-edition-sheet .print-broadsheet-story.is-compact-fit .print-shabbat-box .shabbat-question-text {
-  font-size: 8.3pt !important;
-  line-height: 1.24 !important;
-}
-
-/* Tier 3 Graceful 2-Page Spread for extra-long stories: fills Page A spaciously & fills Page B richly */
-.print-edition-sheet .print-broadsheet-story.is-two-page-spread {
-  min-height: 0 !important;
-  display: block !important;
-}
-.print-edition-sheet .print-broadsheet-story.is-two-page-spread .print-only-onepage {
-  display: none !important;
-}
-.print-edition-sheet .print-broadsheet-story.is-two-page-spread .print-only-twopage {
-  display: block !important;
-}
-.print-edition-sheet .print-broadsheet-story.is-two-page-spread .print-story-top-group {
-  min-height: 268mm;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-}
-.print-edition-sheet .print-broadsheet-story.is-two-page-spread .print-story-headline {
-  font-size: 16pt !important;
-}
-.print-edition-sheet .print-broadsheet-story.is-two-page-spread .print-dual-cols .exposure-narrative,
-.print-edition-sheet .print-broadsheet-story.is-two-page-spread .news-fact-paragraph {
-  font-size: 9.2pt !important;
-  line-height: 1.44 !important;
-}
-.print-edition-sheet .print-broadsheet-story.is-two-page-spread .print-dual-cols .exposure-insight-item,
-.print-edition-sheet .print-broadsheet-story.is-two-page-spread .print-dual-cols .clipping-quote {
-  font-size: 8.2pt !important;
-  line-height: 1.36 !important;
-}
-.print-edition-sheet .print-broadsheet-story.is-two-page-spread .print-story-bottom-group {
-  break-before: page;
-  page-break-before: always;
-  min-height: 265mm;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-  padding-top: 2pt;
-  gap: 10pt;
-}
-.print-edition-sheet .print-broadsheet-story.is-two-page-spread .print-continuation-header {
-  display: flex !important;
-  justify-content: space-between;
-  border-bottom: 1.5pt double #000000;
-  padding-bottom: 3pt;
-  font-family: var(--font-sans);
-  font-size: 7.4pt;
-  font-weight: 700;
-  color: #333333;
-}
-.print-edition-sheet .print-full-gap-breakdown {
-  border: 0.75pt solid #000000;
-  padding: 7pt 9pt;
-  break-inside: avoid !important;
-}
-.print-edition-sheet .print-gap-breakdown-cols {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 9pt;
-  margin-top: 4pt;
-}
-.print-edition-sheet .print-gap-breakdown-item strong {
-  display: block;
-  font-family: var(--font-serif);
-  font-size: 8.8pt;
-  margin-bottom: 2.5pt;
-  color: #000000;
-}
-.print-edition-sheet .print-gap-breakdown-item p {
-  font-size: 7.9pt;
-  line-height: 1.35;
-  color: #111111;
-}
-.print-edition-sheet .print-broadsheet-story.is-two-page-spread .print-extra-perspectives-box {
-  padding: 8pt 10pt;
-}
-.print-edition-sheet .print-broadsheet-story.is-two-page-spread .print-extra-col {
-  gap: 4.5pt;
-}
-.print-edition-sheet .print-broadsheet-story.is-two-page-spread .print-extra-summary {
-  font-size: 8.5pt;
-  line-height: 1.38;
-}
-.print-edition-sheet .print-broadsheet-story.is-two-page-spread .print-shabbat-box {
-  padding: 9pt 11pt;
-  gap: 6pt;
-}
-.print-edition-sheet .print-broadsheet-story.is-two-page-spread .print-shabbat-box .synthesis-heading {
-  font-size: 10.8pt !important;
-}
-.print-edition-sheet .print-broadsheet-story.is-two-page-spread .print-shabbat-box .synthesis-text {
-  font-size: 9.0pt !important;
-  line-height: 1.42 !important;
-}
-.print-edition-sheet .print-broadsheet-story.is-two-page-spread .print-shabbat-box .shabbat-question-text {
-  font-size: 10.2pt !important;
-  line-height: 1.36 !important;
+.print-edition-sheet .is-tight-print .print-major-divider {
+  margin: 5.5pt 0 4.5pt !important;
 }
 
 @media print {
@@ -2953,7 +2784,8 @@ a:hover {
     border: none !important;
   }
 
-  /* Hide all interactive web-only views, controls, drawers, audio bars, video, and web colophon */
+  /* Hide web masthead and all interactive views — every printed A4 page renders its own .print-page-masthead! */
+  .broadsheet-header,
   .top-utility-bar,
   .iframe-notice,
   #global-toast,
@@ -2962,32 +2794,6 @@ a:hover {
   #editor-view,
   .broadsheet-colophon {
     display: none !important;
-  }
-
-  /* Page 1 Grand Masthead */
-  .broadsheet-header {
-    margin-bottom: 8pt !important;
-  }
-
-  .masthead-centerpiece {
-    padding: 2pt 0 6pt !important;
-  }
-
-  .masthead-title {
-    font-size: 31pt !important;
-    color: #000000 !important;
-  }
-
-  .dateline-double-rule {
-    border-top: 2.5pt solid #000000 !important;
-    border-bottom: 1pt solid #000000 !important;
-    padding: 4pt 2pt !important;
-    font-size: 8.4pt !important;
-    color: #000000 !important;
-  }
-
-  .dateline-double-rule::before {
-    border-top: 0.75pt solid #000000 !important;
   }
 
   .print-edition-sheet {

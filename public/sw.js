@@ -1,4 +1,4 @@
-const CACHE_NAME = 'marah-kfula-pwa-v14';
+const CACHE_NAME = 'marah-kfula-pwa-v15';
 const PRECACHE_URLS = [
   '/',
   '/styles.css',
