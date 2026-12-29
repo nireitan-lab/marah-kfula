@@ -1945,13 +1945,14 @@ a:hover {
 }
 
 .about-video-figure {
+  margin: 0;
   border: 2px solid var(--rule-dark);
-  background-color: var(--paper-elevated);
-  padding: 10px;
+  background-color: #171513;
+  padding: 0;
 }
 
 .about-video-frame {
-  border: 1px solid var(--rule-light);
+  border: none;
   background-color: #171513;
   line-height: 0;
 }
@@ -1961,18 +1962,6 @@ a:hover {
   aspect-ratio: 16 / 9;
   display: block;
   background-color: #F6F1E7;
-}
-
-.about-video-caption {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 10px 6px 2px;
-  font-family: var(--font-sans);
-  font-size: 0.82rem;
-  color: var(--ink);
 }
 
 .about-essay-body {
@@ -2074,6 +2063,18 @@ a:hover {
 }
 
 @media (max-width: 900px) {
+  .newspaper-page {
+    border-left: none;
+    border-right: none;
+  }
+  .about-video-figure {
+    margin-left: -18px;
+    margin-right: -18px;
+    border-left: none;
+    border-right: none;
+    border-top: 2px solid var(--rule-dark);
+    border-bottom: 2px solid var(--rule-dark);
+  }
   .about-essay-columns,
   .about-method-grid {
     grid-template-columns: 1fr;
