@@ -693,8 +693,8 @@ async function discoverGeminiTtsModels(apiKey) {
   if (cachedGeminiTtsModels) return cachedGeminiTtsModels;
   const preferred = [
     process.env.GEMINI_TTS_MODEL,
-    'gemini-3.1-flash-tts-preview',
     'gemini-2.5-flash-preview-tts',
+    'gemini-3.8-flash-tts',
     'gemini-2.5-pro-preview-tts'
   ].filter(Boolean);
   const discovered = [];
@@ -709,6 +709,7 @@ async function discoverGeminiTtsModels(apiKey) {
         const name = String(m.name || '').replace(/^models\//, '');
         if (
           /tts/i.test(name) &&
+          !/lite|3\.1-flash-tts/i.test(name) &&
           Array.isArray(m.supportedGenerationMethods) &&
           m.supportedGenerationMethods.includes('generateContent')
         ) {
@@ -785,9 +786,7 @@ function convertGeminiInlineAudioToMasteredMp3(rawAudioBuf, mimeType) {
     (rawAudioBuf.length > 12 && rawAudioBuf.subarray(0, 4).toString('ascii') === 'RIFF');
   const isMp3 =
     /^audio\/(mp3|mpeg)/i.test(mimeType) ||
-    (rawAudioBuf.length > 4 &&
-      (rawAudioBuf.subarray(0, 3).toString('ascii') === 'ID3' ||
-        (rawAudioBuf[0] === 0xff && (rawAudioBuf[1] & 0xe0) === 0xe0)));
+    (rawAudioBuf.length > 4 && rawAudioBuf.subarray(0, 3).toString('ascii') === 'ID3');
 
   const rateMatch = /rate=(\d+)/i.exec(mimeType || '');
   const sampleRate = rateMatch ? Number(rateMatch[1]) || 24000 : 24000;

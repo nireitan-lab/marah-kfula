@@ -780,7 +780,7 @@ async function synthesizeAndUploadPrebuiltAudio({
     }
 
     try {
-      const freshToken = bearerToken || (await acquirePublishBearerToken());
+      const freshToken = await acquirePublishBearerToken();
       const upRes = await fetch(`${appUrl}/api/cron/publish-story-audio`, {
         method: 'POST',
         headers: {
@@ -867,10 +867,9 @@ async function runAudioOnlyBackfill(appUrl, editionDay, dryRun) {
   if (!stories.length) {
     throw new Error(`No published stories found for ${editionDay}`);
   }
-  const bearerToken = dryRun ? null : await acquirePublishBearerToken();
   const count = await synthesizeAndUploadPrebuiltAudio({
     appUrl,
-    bearerToken,
+    bearerToken: null,
     editionDay,
     storyIds: stories.map((s) => s.id),
     stories,
