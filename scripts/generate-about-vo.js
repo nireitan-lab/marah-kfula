@@ -27,7 +27,7 @@ const LINES = [
   },
   {
     id: 'vo_03',
-    spoken: 'כשהם נפגשים ברחוב, תוך שנייה עולים כעס ובוז.',
+    spoken: 'כשהם נפגשים ברחוב, תוך שנייה עולים כַּעַס וְבּוּז.',
     subtitle: 'כשהם נפגשים ברחוב — תוך שנייה עולים כעס ובוז.'
   },
   {
@@ -128,14 +128,15 @@ function saveInlineAudioAsWavAndMp3(rawBuf, mimeType, outBaseName) {
   return { wavOut, mp3Out };
 }
 
-async function synthesizeVoiceCandidate(apiKey, voiceName, outBaseName) {
-  const transcript = LINES.map((l) => l.spoken).join('\n\n');
+async function synthesizeVoiceCandidate(apiKey, voiceName, outBaseName, linesSubset = LINES) {
+  const transcript = linesSubset.map((l) => l.spoken).join('\n\n');
   const prompt =
-    'Read the following 11 short Hebrew lines aloud in a lively, brisk, warm, optimistic, and slightly amused Israeli male storyteller voice — with a gentle witty smile in your tone (never heavy, sad, or overly dramatic), at an upbeat energetic conversational pace, leaving a clear 1.2-second silent pause between each paragraph.\n' +
+    `Read the following ${linesSubset.length} short Hebrew lines aloud in a lively, brisk, warm, optimistic, and slightly amused Israeli male storyteller voice — with a gentle witty smile in your tone (never heavy, sad, or overly dramatic), at an upbeat energetic conversational pace, leaving a clear 1.2-second silent pause between each paragraph.\n` +
     'Strict Hebrew pronunciation notes:\n' +
     '1. Pronounce "תְּמוּנוֹת מְצִיאוּת" as "tmunot metzi-ut" (reality, with "ut" at the end — NOT "metzi-ot").\n' +
     '2. Pronounce "חַנִּי הַחֲרֵדִית" clearly in the feminine with the final "t" ("Chani ha-charedit" — NOT "ha-charedi").\n' +
     '3. Pronounce "וּקְלָרָה מִ-פָּרִיז" clearly as two words meaning "and Clara from Paris" ("u-Klara mi-Pariz" — NOT the single verb "mafriz").\n' +
+    '4. Pronounce "כַּעַס וְבּוּז" clearly as "ka\'as ve-buz" with a hard "b" and an "oo" / shuruk vowel sound as in "boot" (meaning scorn/contempt — NEVER "ve-boz" with an "o" vowel, and NEVER "uvuz" with a "v" sound!).\n' +
     'Speak ONLY the Hebrew lines after the colon, with no extra intro or outro words:\n\n' +
     transcript;
 
@@ -148,7 +149,7 @@ async function synthesizeVoiceCandidate(apiKey, voiceName, outBaseName) {
     )}:generateContent`;
 
     for (let attempt = 1; attempt <= 3; attempt += 1) {
-      console.log(`[About VO] Requesting ${modelId} voice=${voiceName} (attempt ${attempt}/3)...`);
+      console.log(`[About VO] Requesting ${modelId} voice=${voiceName} (${outBaseName}, attempt ${attempt}/3)...`);
       const res = await fetch(endpoint, {
         method: 'POST',
         headers: {
@@ -215,16 +216,16 @@ async function main() {
 
   fs.writeFileSync(path.join(OUT_DIR, 'lines.json'), JSON.stringify(LINES, null, 2), 'utf8');
 
-  // Candidate 1: Puck (Gemini's upbeat, playful, slightly amused male storyteller)
-  await synthesizeVoiceCandidate(apiKey, 'Puck', 'full_puck');
+  // Take 1: Focused 3-line context take (vo_02 + vo_03 + vo_04) with Puck for seamless surgical splice
+  await synthesizeVoiceCandidate(apiKey, 'Puck', 'trio_vo03_puck', [LINES[1], LINES[2], LINES[3]]);
 
-  // Respect Free-Tier RPM window cleanly before Candidate 2
+  // Respect Free-Tier RPM window cleanly before Take 2
   await new Promise((r) => setTimeout(r, 16000));
 
-  // Candidate 2: Charon (Warm male baritone with upbeat, amused storyteller direction)
-  await synthesizeVoiceCandidate(apiKey, 'Charon', 'full_charon');
+  // Take 2: Full 11-line script with Puck (backup take & complete canonical script output)
+  await synthesizeVoiceCandidate(apiKey, 'Puck', 'full_puck', LINES);
 
-  console.log('[About VO] Both voice candidates synthesized successfully.');
+  console.log('[About VO] Puck voiceover takes synthesized successfully.');
 }
 
 main().catch((err) => {
