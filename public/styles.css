@@ -165,6 +165,36 @@ a:hover {
   font-weight: 700;
 }
 
+.masthead-shabbat-ribbon {
+  display: inline-block;
+  margin-bottom: 8px;
+  padding: 3px 16px 4px;
+  background-color: var(--rubric);
+  color: #FBF8F2;
+  border: 1px solid var(--ink);
+  font-family: var(--font-sans);
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  box-shadow: 2px 2px 0 var(--ink);
+}
+
+.broadsheet-header.is-shabbat-edition .dateline-double-rule {
+  border-top-color: var(--rubric);
+  background-color: #F2E7DC;
+  padding: 7px 10px;
+}
+
+.broadsheet-header.is-shabbat-edition .dateline-double-rule::before {
+  border-top-color: var(--rubric);
+}
+
+.broadsheet-header.is-shabbat-edition .dateline-center {
+  color: var(--rubric);
+  font-size: 1rem;
+  font-weight: 900;
+}
+
 .iframe-notice {
   margin-top: 10px;
   border: 1px solid var(--rule-dark);
@@ -1259,6 +1289,33 @@ a:hover {
   margin-left: 8px;
 }
 
+.calendar-header-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.calendar-legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-sans);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.calendar-legend-daily {
+  color: var(--ink);
+}
+
+.calendar-legend-shabbat {
+  background-color: var(--rubric);
+  color: #FBF8F2;
+  padding: 1px 7px 2px;
+  border: 1px solid var(--ink);
+}
+
 .calendar-weekdays-row {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
@@ -1278,6 +1335,27 @@ a:hover {
   border-bottom: 1px solid var(--rule-dark);
 }
 
+.calendar-weekdays-row .calendar-weekday-shabbat {
+  color: var(--rubric);
+  background-color: #F2E4DA;
+  font-weight: 800;
+}
+
+.archive-calendar-trigger.is-shabbat-active {
+  border-color: var(--rubric);
+  border-width: 2px;
+  background-color: #F5EAE1;
+}
+
+.trigger-shabbat-tag {
+  background-color: var(--rubric);
+  color: #FBF8F2;
+  padding: 1px 7px 2px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  border: 1px solid var(--ink);
+}
+
 .archive-calendar-grid {
   display: grid;
   grid-template-columns: repeat(7, 1fr);
@@ -1285,7 +1363,7 @@ a:hover {
 }
 
 .calendar-cell {
-  min-height: 54px;
+  min-height: 58px;
   padding: 5px 7px;
   border-left: 1px solid var(--rule-light);
   border-bottom: 1px solid var(--rule-light);
@@ -1321,19 +1399,49 @@ a:hover {
   background-color: var(--paper-tint);
 }
 
+.calendar-cell-btn.calendar-cell-shabbat {
+  background-color: #F4E6DC;
+  box-shadow: inset 0 3px 0 var(--rubric), inset 0 0 0 1px var(--rubric);
+}
+
+.calendar-cell-btn.calendar-cell-shabbat:hover {
+  background-color: #EDD9CB;
+}
+
 .calendar-cell-btn.is-selected {
   background-color: var(--ink);
   color: var(--paper);
   box-shadow: inset 0 3px 0 var(--rubric);
 }
 
+.calendar-cell-btn.calendar-cell-shabbat.is-selected {
+  background-color: var(--rubric);
+  color: #FBF8F2;
+  box-shadow: inset 0 3px 0 var(--ink), inset 0 0 0 1px var(--ink);
+}
+
 .calendar-day-num {
   font-size: 0.8rem;
   font-weight: 700;
   display: flex;
-  align-items: baseline;
+  align-items: center;
   justify-content: space-between;
   gap: 4px;
+}
+
+.calendar-shabbat-pill {
+  background-color: var(--rubric);
+  color: #FBF8F2;
+  font-size: 0.63rem;
+  font-weight: 700;
+  padding: 1px 5px;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.calendar-cell-btn.calendar-cell-shabbat.is-selected .calendar-shabbat-pill {
+  background-color: var(--ink);
+  color: #FBF8F2;
 }
 
 .calendar-month-tag {
@@ -1345,14 +1453,20 @@ a:hover {
 .calendar-edition-badge {
   font-size: 0.69rem;
   font-weight: 700;
-  color: var(--rubric);
+  color: var(--ink-body);
   display: inline-flex;
   align-items: center;
   gap: 4px;
 }
 
-.calendar-cell-btn.is-selected .calendar-edition-badge {
-  color: #F4D5C8;
+.calendar-cell-btn.calendar-cell-shabbat .calendar-edition-badge {
+  color: var(--rubric);
+  font-weight: 800;
+}
+
+.calendar-cell-btn.is-selected .calendar-edition-badge,
+.calendar-cell-btn.calendar-cell-shabbat.is-selected .calendar-edition-badge {
+  color: #FBF8F2;
 }
 
 .archive-editions-quicklist {
@@ -1376,6 +1490,23 @@ a:hover {
   padding: 4px 10px;
   cursor: pointer;
   text-align: right;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.quick-edition-btn.is-shabbat-quick {
+  background-color: #F4E6DC;
+  border-color: var(--rubric);
+  font-weight: 700;
+}
+
+.quick-shabbat-badge {
+  background-color: var(--rubric);
+  color: #FBF8F2;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 1px 6px;
 }
 
 .quick-edition-btn:hover {
@@ -1388,6 +1519,16 @@ a:hover {
   background-color: var(--ink);
   color: var(--paper);
   font-weight: 700;
+}
+
+.quick-edition-btn.is-shabbat-quick.is-selected {
+  border-color: var(--ink);
+  background-color: var(--rubric);
+  color: #FBF8F2;
+}
+
+.quick-edition-btn.is-shabbat-quick.is-selected .quick-shabbat-badge {
+  background-color: var(--ink);
 }
 
 /* Subtle Bottom Bar: Additional Perspectives (Yehuda & Rami) */

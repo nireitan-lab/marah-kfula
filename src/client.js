@@ -190,6 +190,25 @@ function formatShortDayMonth(dayIso) {
   return `${Number(d)}.${Number(m)}`;
 }
 
+function isFridayIsoDay(dayIso) {
+  if (!dayIso || !/^\d{4}-\d{2}-\d{2}$/.test(String(dayIso))) return false;
+  return parseIsoDayUtc(dayIso).getUTCDay() === 5;
+}
+
+function isDayEntryShabbat(dayEntry) {
+  if (!dayEntry) return false;
+  if (dayEntry.editionType === 'shabbat' || (Number(dayEntry.count) || 0) > 3) return true;
+  if (dayEntry.editionType === 'daily') return false;
+  return isFridayIsoDay(dayEntry.day);
+}
+
+function isActiveEditionShabbat() {
+  if (editionTypeState === 'shabbat' || storiesState.length > 3) return true;
+  if (storiesState[0]?.editionType === 'shabbat') return true;
+  if (editionTypeState === 'daily' && storiesState[0]?.editionType === 'daily') return false;
+  return isFridayIsoDay(selectedEditionDay) && editionTypeState !== 'daily';
+}
+
 function showToast(msg) {
   const el = document.getElementById('global-toast');
   if (!el) return;
@@ -314,13 +333,14 @@ function flashButtonCopiedState(btnEl, copiedLabel = '✓ הקישור הועת�
 }
 
 function buildWhatsAppSummary(story) {
+  const isShab = isActiveEditionShabbat() || story?.editionType === 'shabbat';
   const shareUrl = buildStoryPermalink(story);
   const factsLines = (story.agreedFacts || [])
     .slice(0, 3)
     .map((f) => `• ${f}`)
     .join('\n');
   const lines = [
-    `*מראה כפולה — גיליון יומי*`,
+    isShab ? `*מראה כפולה — גיליון מיוחד לשבת*` : `*מראה כפולה — גיליון יומי*`,
     `*${story.title}* (${story.editionDate})`,
     `מדד פער המציאות בין הפידים: *${story.gapScore}%*`,
     ``,
@@ -331,10 +351,17 @@ function buildWhatsAppSummary(story) {
     ``,
     `*מה נועה (מרכז-שמאל) רואה בפיד שלה:* ${(story.leftFeed && story.leftFeed.summary) || ''}`,
     ``,
-    `*סביב שולחן השבת:* ${story.commonGround || ''}`
+    isShab
+      ? `*סביב שולחן השבת:* ${story.commonGround || ''}`
+      : `*המשך לשיחת אמת:* ${story.commonGround || ''}`
   ];
   if (story.shabbatQuestion) {
-    lines.push(``, `*השאלה לשולחן השבת:* ${story.shabbatQuestion}`);
+    lines.push(
+      ``,
+      isShab
+        ? `*השאלה לשולחן השבת:* ${story.shabbatQuestion}`
+        : `*השאלה לשיחת אמת:* ${story.shabbatQuestion}`
+    );
   }
   lines.push(``, `לגזירי העיתונות והלינקים לכל הערוצים: ${shareUrl}`);
   return lines.join('\n');
@@ -518,14 +545,19 @@ function ensureNarrationAudioElement() {
 }
 
 function buildFallbackSpeechText(story) {
+  const isShab = isActiveEditionShabbat() || story?.editionType === 'shabbat';
   const parts = [
     `מראה כפולה. ${story.category || ''}. ${story.title || ''}. מדד פער המציאות: ${story.gapScore || 75} אחוזים.`,
     `הדיווח העובדתי המוסכם: ${(story.agreedFacts || []).join(' ')}`,
     story.disputedFacts ? `במחלוקת עובדתית: ${story.disputedFacts}` : '',
     story.rightFeed?.summary ? `מה אבי רואה בפיד שלו מימין: ${story.rightFeed.summary}` : '',
     story.leftFeed?.summary ? `מה נועה רואה בפיד שלה מהמרכז שמאל: ${story.leftFeed.summary}` : '',
-    story.commonGround ? `סביב שולחן השבת: ${story.commonGround}` : '',
-    story.shabbatQuestion ? `השאלה לשולחן השבת: ${story.shabbatQuestion}` : ''
+    story.commonGround
+      ? `${isShab ? 'סביב שולחן השבת' : 'המשך לשיחת אמת'}: ${story.commonGround}`
+      : '',
+    story.shabbatQuestion
+      ? `${isShab ? 'השאלה לשולחן השבת' : 'השאלה לשיחת אמת'}: ${story.shabbatQuestion}`
+      : ''
   ];
   return parts.filter(Boolean).join(' ');
 }
@@ -786,8 +818,9 @@ function renderFrontPageCoverHtml(stories, isShabbat) {
   const lead = stories[0];
   const rest = stories.slice(1);
   const coverKicker = isShabbat
-    ? `שער מהדורת השבת · ${stories.length} הכתבות המהותיות והמקטבות ביותר של השבוע`
+    ? `שער גיליון השבת המיוחד · ${stories.length} הכתבות המהותיות והמקטבות ביותר של השבוע`
     : `שער הגיליון היומי · ${stories.length} הכתבות המהותיות של היום`;
+  const coverQuestionLabel = isShabbat ? 'השאלה לשולחן השבת:' : 'השאלה לשיחת אמת:';
 
   const renderDigestCard = (s, idx, isLead = false) => {
     const firstFact = (s.agreedFacts && s.agreedFacts[0]) || '';
@@ -808,7 +841,7 @@ function renderFrontPageCoverHtml(stories, isShabbat) {
         </div>
         ${
           s.shabbatQuestion
-            ? `<div class="print-cover-question"><strong>השאלה לשולחן השבת:</strong> ״${escapeHtml(truncateForPrint(s.shabbatQuestion, 160))}״</div>`
+            ? `<div class="print-cover-question"><strong>${coverQuestionLabel}</strong> ״${escapeHtml(truncateForPrint(s.shabbatQuestion, 160))}״</div>`
             : ''
         }
       </div>
@@ -823,8 +856,8 @@ function renderFrontPageCoverHtml(stories, isShabbat) {
           ${stories.map((s, idx) => renderDigestCard(s, idx, false)).join('')}
         </div>
         <div class="print-cover-guide">
-          <span>איך קוראים בגיליון? בכל כתבה מופיעים תחילה הדיווח העובדתי המוסכם, אחריו ההשוואה המלאה בין הפידים, ולבסוף השאלה לשולחן השבת.</span>
-          <span data-cover-total-pages="1">שער הגיליון · עמוד 1 מתוך ${stories.length + 1}</span>
+          <span>איך קוראים בגיליון השבת? בכל כתבה מופיעים תחילה הדיווח העובדתי המוסכם, אחריו ההשוואה המלאה בין הפידים, ולבסוף השאלה לשולחן השבת.</span>
+          <span data-cover-total-pages="1">שער גיליון השבת · עמוד 1 מתוך ${stories.length + 1}</span>
         </div>
       </div>
     `;
@@ -842,14 +875,14 @@ function renderFrontPageCoverHtml(stories, isShabbat) {
           : ''
       }
       <div class="print-cover-guide">
-        <span>בעמודים הבאים: הכתבות המלאות של הגיליון — עובדות מוסכמות, השוואת הפידים של אבי ונועה, זוויות נוספות ושאלות לשולחן השבת.</span>
+        <span>בעמודים הבאים: הכתבות המלאות של היומון — עובדות מוסכמות, השוואת הפידים של אבי ונועה, זוויות נוספות והשאלות לשיחת אמת.</span>
         <span data-cover-total-pages="1">שער הגיליון · עמוד 1 מתוך ${stories.length + 1}</span>
       </div>
     </div>
   `;
 }
 
-function renderSinglePrintStory(story, idx, total) {
+function renderSinglePrintStory(story, idx, total, isShabbat = false) {
   const rawFacts = story.agreedFacts || [];
   const midFactIdx = Math.ceil(rawFacts.length / 2);
   const renderFact = (fact, factIdx) => `
@@ -895,6 +928,18 @@ function renderSinglePrintStory(story, idx, total) {
     : '';
 
   const extraBoxHtml = renderPrintExtraSummaryBox(story);
+  const synthesisHeadingText = isShabbat
+    ? 'ג. סביב שולחן השבת — מה רואים כשמחברים את שתי התמונות?'
+    : 'ג. המשך לשיחת אמת — מה רואים כשמחברים את שתי התמונות?';
+  const questionKickerText = isShabbat
+    ? 'השאלה שבאמת צריך לשאול סביב שולחן השבת:'
+    : 'השאלה שבאמת צריך לשאול בשיחת אמת:';
+  const continuationRightLabel = isShabbat
+    ? 'זוויות נוספות וסביב שולחן השבת'
+    : 'זוויות נוספות והמשך לשיחת אמת';
+  const printFooterEditionLabel = isShabbat
+    ? 'מַרְאָה כְּפוּלָה — גיליון דפוס מיוחד לשבת · מיזם חברתי עצמאי ללא מטרות רווח'
+    : 'מַרְאָה כְּפוּלָה — מהדורת דפוס של היומון · מיזם חברתי עצמאי ללא מטרות רווח';
 
   return `
     <article class="print-broadsheet-story print-story-pagebreak" data-print-story-idx="${idx}">
@@ -946,7 +991,7 @@ function renderSinglePrintStory(story, idx, total) {
       <div class="print-story-bottom-group">
         <div class="print-continuation-header">
           <span>מַרְאָה כְּפוּלָה · המשך ${ARTICLE_ORDINALS[idx] || `כתבה ${idx + 1}`}: ${escapeHtml(story.title)}</span>
-          <span data-story-cont-folio-idx="${idx}">זוויות נוספות וסביב שולחן השבת</span>
+          <span data-story-cont-folio-idx="${idx}">${continuationRightLabel}</span>
         </div>
 
         ${fullGapFactorsBox}
@@ -955,13 +1000,13 @@ function renderSinglePrintStory(story, idx, total) {
 
         <footer class="print-shabbat-box">
           <div>
-            <h3 class="synthesis-heading">ג. סביב שולחן השבת — מה רואים כשמחברים את שתי התמונות?</h3>
+            <h3 class="synthesis-heading">${synthesisHeadingText}</h3>
             <p class="synthesis-text">${escapeHtml(story.commonGround || '')}</p>
           </div>
           ${
             story.shabbatQuestion
               ? `<div class="shabbat-question-callout">
-                  <div class="shabbat-question-kicker">השאלה שבאמת צריך לשאול סביב שולחן השבת:</div>
+                  <div class="shabbat-question-kicker">${questionKickerText}</div>
                   <p class="shabbat-question-text">״${escapeHtml(story.shabbatQuestion)}״</p>
                 </div>`
               : ''
@@ -971,7 +1016,7 @@ function renderSinglePrintStory(story, idx, total) {
         ${
           idx === total - 1
             ? `<div class="print-edition-footer">
-                 <span>מַרְאָה כְּפוּלָה — מהדורת דפוס לשולחן השבת · מיזם חברתי עצמאי ללא מטרות רווח</span>
+                 <span>${printFooterEditionLabel}</span>
                  <span>לקריאה אינטראקטיבית וקישורים לכתבות המקור: ${escapeHtml(window.location.origin)}</span>
                </div>`
             : ''
@@ -1044,7 +1089,7 @@ function calibratePrintStoryPageFits(sheet) {
 function populatePrintEditionSheet() {
   const sheet = document.getElementById('print-edition-sheet');
   if (!sheet) return false;
-  const isShabbat = editionTypeState === 'shabbat' || storiesState.length > 3;
+  const isShabbat = isActiveEditionShabbat();
   const stories = storiesState.slice(0, isShabbat ? 6 : 6);
   if (!stories.length) {
     sheet.innerHTML = '';
@@ -1053,7 +1098,7 @@ function populatePrintEditionSheet() {
 
   const coverHtml = renderFrontPageCoverHtml(stories, isShabbat);
   const storiesHtml = stories
-    .map((s, idx) => renderSinglePrintStory(s, idx, stories.length))
+    .map((s, idx) => renderSinglePrintStory(s, idx, stories.length, isShabbat))
     .join('');
 
   sheet.innerHTML = `
@@ -1186,6 +1231,8 @@ function renderExtraPerspectivesSection(story) {
 }
 
 function renderArchiveNavigator() {
+  const headerEl = document.querySelector('.broadsheet-header');
+  const shabbatRibbon = document.getElementById('masthead-shabbat-ribbon');
   const dateStamp = document.getElementById('edition-date-label');
   const hebrewStamp = document.getElementById('edition-hebrew-date');
   const indexKicker = document.getElementById('edition-index-kicker');
@@ -1207,12 +1254,22 @@ function renderArchiveNavigator() {
   const currentMeta = byDayMap.get(selectedEditionDay);
   const isLatest = !latestEditionDay || selectedEditionDay === latestEditionDay;
 
-  const isShabbatEdition = editionTypeState === 'shabbat' || storiesState.length > 3;
+  const isShabbatEdition = isActiveEditionShabbat() || isDayEntryShabbat(currentMeta);
   const countLabel = storiesState.length || (isShabbatEdition ? 6 : 3);
+
+  if (headerEl) {
+    headerEl.classList.toggle('is-shabbat-edition', isShabbatEdition);
+  }
+  if (shabbatRibbon) {
+    shabbatRibbon.classList.toggle('hidden', !isShabbatEdition);
+    if (isShabbatEdition) {
+      shabbatRibbon.textContent = `גיליון מיוחד לשבת · מוסף סיכום השבוע (${countLabel} כתבות)`;
+    }
+  }
 
   if (indexKicker) {
     if (isShabbatEdition) {
-      indexKicker.textContent = `מהדורת שבת · בחרו כתבה מתוך ${countLabel} כתבות השבוע הבולטות והמקטבות ביותר:`;
+      indexKicker.textContent = `גיליון מיוחד לשבת · בחרו כתבה מתוך ${countLabel} כתבות השבוע הבולטות והמקטבות ביותר:`;
     } else if (isLatest) {
       indexKicker.textContent = `בחרו כתבה לקריאה מתוך ${countLabel} הכתבות המהותיות בגיליון היום:`;
     } else {
@@ -1236,27 +1293,38 @@ function renderArchiveNavigator() {
   if (prevBtn) {
     prevBtn.disabled = !olderDayObj;
     prevBtn.dataset.targetDay = olderDayObj ? olderDayObj.day : '';
-    prevBtn.textContent = olderDayObj
-      ? `→ גיליון קודם (${formatShortDayMonth(olderDayObj.day)})`
-      : '→ גיליון קודם';
+    if (olderDayObj) {
+      const olderLabel = isDayEntryShabbat(olderDayObj) ? 'גיליון שבת קודם' : 'גיליון קודם';
+      prevBtn.textContent = `→ ${olderLabel} (${formatShortDayMonth(olderDayObj.day)})`;
+    } else {
+      prevBtn.textContent = '→ גיליון קודם';
+    }
   }
 
   if (nextBtn) {
     nextBtn.disabled = !newerDayObj;
     nextBtn.dataset.targetDay = newerDayObj ? newerDayObj.day : '';
-    nextBtn.textContent = newerDayObj
-      ? `גיליון הבא (${formatShortDayMonth(newerDayObj.day)}) ←`
-      : 'גיליון הבא ←';
+    if (newerDayObj) {
+      const newerLabel = isDayEntryShabbat(newerDayObj) ? 'גיליון שבת הבא' : 'גיליון הבא';
+      nextBtn.textContent = `${newerLabel} (${formatShortDayMonth(newerDayObj.day)}) ←`;
+    } else {
+      nextBtn.textContent = 'גיליון הבא ←';
+    }
   }
 
-  if (calLabel) {
-    const activeDateStr = currentMeta ? currentMeta.dateLabel : selectedEditionDay;
-    calLabel.textContent = activeDateStr
-      ? `יומן גיליונות (30 יום) · ${activeDateStr}`
-      : 'יומן גיליונות (30 יום)';
-  }
   if (calTrigger) {
     calTrigger.setAttribute('aria-expanded', calendarOpen ? 'true' : 'false');
+    calTrigger.classList.toggle('is-shabbat-active', isShabbatEdition);
+  }
+  if (calLabel) {
+    const activeDateStr = currentMeta ? currentMeta.dateLabel : selectedEditionDay;
+    if (isShabbatEdition && activeDateStr) {
+      calLabel.innerHTML = `<span class="trigger-shabbat-tag">גיליון מיוחד לשבת</span> <span>יומן גיליונות · ${escapeHtml(activeDateStr)}</span>`;
+    } else {
+      calLabel.textContent = activeDateStr
+        ? `יומן גיליונות (30 יום) · ${activeDateStr}`
+        : 'יומן גיליונות (30 יום)';
+    }
   }
   if (calChevron) {
     calChevron.textContent = calendarOpen ? '▴' : '▾';
@@ -1296,19 +1364,22 @@ function renderArchiveNavigator() {
     const isSelected = cursor === selectedEditionDay;
 
     if (inWindow && dayInfo) {
-      const isShabbatDay = dayInfo.editionType === 'shabbat' || dayInfo.count > 3;
+      const isShabbatDay = isDayEntryShabbat(dayInfo);
+      const cellTitle = isShabbatDay
+        ? `גיליון מיוחד לשבת (${dayInfo.dateLabel}) — ${dayInfo.leadTitle || 'סיכום השבוע'}`
+        : dayInfo.leadTitle || dayInfo.dateLabel;
       cellsHtml.push(`
         <button
           type="button"
-          class="calendar-cell calendar-cell-btn ${isSelected ? 'is-selected' : ''}"
+          class="calendar-cell calendar-cell-btn ${isShabbatDay ? 'calendar-cell-shabbat' : ''} ${isSelected ? 'is-selected' : ''}"
           data-pick-day="${escapeHtml(cursor)}"
-          title="${escapeHtml(dayInfo.leadTitle || dayInfo.dateLabel)}"
+          title="${escapeHtml(cellTitle)}"
         >
           <span class="calendar-day-num">
-            <span>${dayNum}</span>
-            ${showMonth ? `<span class="calendar-month-tag">${monthShort}</span>` : ''}
+            <span>${dayNum}${showMonth ? ` <span class="calendar-month-tag">${monthShort}</span>` : ''}</span>
+            ${isShabbatDay ? `<span class="calendar-shabbat-pill">גיליון שבת</span>` : ''}
           </span>
-          <span class="calendar-edition-badge">${isShabbatDay ? `✦ שבת · ${dayInfo.count}` : `● ${dayInfo.count} כתבות`}</span>
+          <span class="calendar-edition-badge">${isShabbatDay ? `מיוחד לשבת · ${dayInfo.count} כתבות` : `● ${dayInfo.count} כתבות`}</span>
         </button>
       `);
     } else {
@@ -1331,17 +1402,22 @@ function renderArchiveNavigator() {
       quickEl.innerHTML =
         `<strong>גיליונות זמינים לקריאה:</strong>` +
         availableDaysState
-          .map(
-            (d) => `
+          .map((d) => {
+            const isShab = isDayEntryShabbat(d);
+            return `
             <button
               type="button"
-              class="quick-edition-btn ${d.day === selectedEditionDay ? 'is-selected' : ''}"
+              class="quick-edition-btn ${isShab ? 'is-shabbat-quick' : ''} ${d.day === selectedEditionDay ? 'is-selected' : ''}"
               data-pick-day="${escapeHtml(d.day)}"
             >
-              ${escapeHtml(d.dateLabel)} (${d.editionType === 'shabbat' || d.count > 3 ? `מהדורת שבת · ${d.count} כתבות` : `${d.count} כתבות`})
+              ${
+                isShab
+                  ? `<span class="quick-shabbat-badge">גיליון מיוחד לשבת</span><span>${escapeHtml(d.dateLabel)} (${d.count} כתבות)</span>`
+                  : `<span>${escapeHtml(d.dateLabel)} (${d.count} כתבות)</span>`
+              }
             </button>
-          `
-          )
+          `;
+          })
           .join('');
     } else {
       quickEl.innerHTML = '';
@@ -1355,7 +1431,8 @@ function renderStories() {
   const counterEl = document.getElementById('active-story-counter');
   if (!container || !jumpContainer) return;
 
-  const maxVisible = editionTypeState === 'shabbat' || storiesState.length > 3 ? 6 : 3;
+  const isShabbatEdition = isActiveEditionShabbat();
+  const maxVisible = isShabbatEdition ? 6 : 3;
   const visibleStories = storiesState.slice(0, maxVisible);
   if (!visibleStories.length) {
     container.innerHTML = `<div class="loading-notice">לא פורסמו כתבות בתאריך זה. בחרו גיליון מסומן מתוך יומן הגיליונות למעלה.</div>`;
@@ -1449,11 +1526,15 @@ function renderStories() {
     .map((s, idx) => ({ story: s, idx }))
     .filter((entry) => entry.idx !== activeIdx);
 
+  const switcherCaption = isShabbatEdition
+    ? 'עוד בגיליון השבת המיוחד — לחצו למעבר לכתבה נוספת מסיכום השבוע:'
+    : 'עוד בגיליון זה — לחצו למעבר לכתבה אחרת של היום:';
+
   const bottomSwitcherHtml =
     otherStories.length > 0
       ? `
       <div class="bottom-story-switcher" aria-label="מעבר לכתבות הנוספות בגיליון זה">
-        <div class="bottom-switcher-label">עוד בגיליון זה — לחצו למעבר לכתבה אחרת של היום:</div>
+        <div class="bottom-switcher-label">${switcherCaption}</div>
         <div class="bottom-switcher-grid">
           ${otherStories
             .map(
@@ -1476,6 +1557,15 @@ function renderStories() {
       : '';
 
   const isAudioActive = narrationState.storyId === story.id && narrationState.status !== 'idle';
+  const synthesisHeadingText = isShabbatEdition
+    ? 'ג. סביב שולחן השבת — מה רואים כשמחברים את שתי התמונות?'
+    : 'ג. המשך לשיחת אמת — מה רואים כשמחברים את שתי התמונות?';
+  const questionKickerText = isShabbatEdition
+    ? 'השאלה שבאמת צריך לשאול סביב שולחן השבת:'
+    : 'השאלה שבאמת צריך לשאול בשיחת אמת:';
+  const footerSharePrompt = isShabbatEdition
+    ? 'רוצים לשלוח לחבר או להדפיס את גיליון השבת המלא לשולחן השבת?'
+    : 'רוצים לשלוח את הכתבה לחבר או להדפיס את הגיליון היומי?';
 
   container.innerHTML = `
     <article class="broadsheet-article" id="story-${escapeHtml(story.id)}">
@@ -1617,24 +1707,24 @@ function renderStories() {
         ${renderExtraPerspectivesSection(story)}
       </section>
 
-      <!-- PART 3: SHABBAT TABLE SYNTHESIS, HIGHLIGHTED QUESTION & SHARE / PRINT -->
+      <!-- PART 3: SYNTHESIS, HIGHLIGHTED QUESTION & SHARE / PRINT -->
       <footer class="synthesis-box">
         <div>
-          <h3 class="synthesis-heading">ג. סביב שולחן השבת — מה רואים כשמחברים את שתי התמונות?</h3>
+          <h3 class="synthesis-heading">${synthesisHeadingText}</h3>
           <p class="synthesis-text">${escapeHtml(story.commonGround || '')}</p>
         </div>
 
         ${
           story.shabbatQuestion
             ? `<div class="shabbat-question-callout">
-                <div class="shabbat-question-kicker">השאלה שבאמת צריך לשאול סביב שולחן השבת:</div>
+                <div class="shabbat-question-kicker">${questionKickerText}</div>
                 <p class="shabbat-question-text">״${escapeHtml(story.shabbatQuestion)}״</p>
               </div>`
             : ''
         }
 
         <div class="synthesis-footer-actions">
-          <span class="small-meta">רוצים לשלוח לחבר או להדפיס את הגיליון לשולחן השבת?</span>
+          <span class="small-meta">${footerSharePrompt}</span>
           <div class="share-buttons-group">
             <button
               type="button"

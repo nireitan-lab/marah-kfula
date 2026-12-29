@@ -443,6 +443,18 @@ function cleanTextForSpeech(text) {
     .trim();
 }
 
+function isShabbatStoryForTts(story) {
+  if (!story) return false;
+  if (story.editionType === 'shabbat') return true;
+  if (story.editionType === 'daily') return false;
+  const dayIso = String(story.editionDay || '');
+  if (/^\d{4}-\d{2}-\d{2}$/.test(dayIso)) {
+    const [y, m, d] = dayIso.split('-').map(Number);
+    return new Date(Date.UTC(y, m - 1, d, 12, 0, 0)).getUTCDay() === 5;
+  }
+  return /שבת/.test(String(story.editionDate || ''));
+}
+
 function buildStoryNarrationChunks(story, extraKeys = []) {
   const segments = [];
 
@@ -502,10 +514,15 @@ function buildStoryNarrationChunks(story, extraKeys = []) {
   }
 
   if (story.commonGround || story.shabbatQuestion) {
+    const isShab = isShabbatStoryForTts(story);
+    const secHeading = isShab
+      ? 'סעיף ג. סביב שולחן השבת.'
+      : 'סעיף ג. המשך לשיחת אמת, מה רואים כשמחברים את שתי התמונות.';
+    const qPrefix = isShab ? 'והשאלה לשולחן השבת:' : 'והשאלה להמשך שיחת אמת:';
     segments.push(
       cleanTextForSpeech(
-        `סעיף ג. סביב שולחן השבת. ${story.commonGround || ''} ` +
-          (story.shabbatQuestion ? `והשאלה לשולחן השבת: ${story.shabbatQuestion}` : '')
+        `${secHeading} ${story.commonGround || ''} ` +
+          (story.shabbatQuestion ? `${qPrefix} ${story.shabbatQuestion}` : '')
       )
     );
   }
@@ -768,10 +785,15 @@ function buildFullStoryTranscript(story) {
   }
 
   if (story.commonGround || story.shabbatQuestion) {
+    const isShab = isShabbatStoryForTts(story);
+    const secHeading = isShab
+      ? 'סעיף ג. סביב שולחן השבת.'
+      : 'סעיף ג. המשך לשיחת אמת, מה רואים כשמחברים את שתי התמונות.';
+    const qPrefix = isShab ? 'והשאלה לשולחן השבת:' : 'והשאלה להמשך שיחת אמת:';
     paragraphs.push(
       cleanTextForSpeech(
-        `סעיף ג. סביב שולחן השבת. ${story.commonGround || ''} ` +
-          (story.shabbatQuestion ? `והשאלה לשולחן השבת: ${story.shabbatQuestion}` : '')
+        `${secHeading} ${story.commonGround || ''} ` +
+          (story.shabbatQuestion ? `${qPrefix} ${story.shabbatQuestion}` : '')
       )
     );
   }

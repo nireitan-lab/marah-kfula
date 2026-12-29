@@ -66,14 +66,17 @@
 
       <div class="masthead-centerpiece">
         <a href="/" id="nav-home-link" class="masthead-title-link">
+          <div id="masthead-shabbat-ribbon" class="masthead-shabbat-ribbon hidden" aria-live="polite">
+            גיליון מיוחד לשבת · מוסף סיכום השבוע
+          </div>
           <h1 class="masthead-title">מַרְאָה כְּפוּלָה</h1>
         </a>
       </div>
 
-      <div class="dateline-double-rule">
+      <div class="dateline-double-rule" id="masthead-dateline-bar">
         <span id="edition-hebrew-date">גיליון יומי · י״ז בטבת ה׳תשפ״ז</span>
         <span id="edition-date-label" class="dateline-center">מהדורת סוף היום · 27 בדצמבר 2026</span>
-        <span>מיזם חברתי עצמאי ללא מטרות רווח</span>
+        <span id="edition-type-tagline">מיזם חברתי עצמאי ללא מטרות רווח</span>
       </div>
 
       <div id="iframe-auth-banner" class="iframe-notice hidden" role="alert">
@@ -127,9 +130,15 @@
             <div class="calendar-drawer-header">
               <div>
                 <strong>יומן הגיליונות — 30 הימים האחרונים</strong>
-                <span class="small-meta">בחרו תאריך מסומן כדי לקרוא את 3 הכתבות המהותיות של אותו יום</span>
+                <span class="small-meta">בחרו יומון רגיל (א׳–ה׳ · 3 כתבות) או גיליון מיוחד לשבת (יום ו׳ · 6 כתבות סיכום השבוע)</span>
               </div>
-              <span id="calendar-range-label" class="small-meta"></span>
+              <div class="calendar-header-meta">
+                <span class="calendar-legend">
+                  <span class="calendar-legend-daily">● יומון רגיל</span>
+                  <span class="calendar-legend-shabbat">גיליון מיוחד לשבת</span>
+                </span>
+                <span id="calendar-range-label" class="small-meta"></span>
+              </div>
             </div>
 
             <div class="calendar-weekdays-row" aria-hidden="true">
@@ -138,7 +147,7 @@
               <span>ג׳</span>
               <span>ד׳</span>
               <span>ה׳</span>
-              <span>ו׳</span>
+              <span class="calendar-weekday-shabbat">ו׳ · גיליון שבת</span>
               <span>ש׳</span>
             </div>
 
@@ -157,7 +166,7 @@
                 type="button"
                 class="index-print-btn"
                 data-print-edition="1"
-                title="הדפסת כל 3 הכתבות של הגיליון בעיצוב עיתון לשולחן השבת"
+                title="הדפסת כל כתבות הגיליון בעיצוב עיתון קלאסי"
               >
                 ⎙ הדפסת הגיליון המלא
               </button>
@@ -230,7 +239,7 @@
                 <strong>עוד תמונות מציאות לבחירה:</strong> בתחתית ההשוואה אפשר לפתוח בלחיצה נקודות מבט נוספות על האירוע — כמו של <strong>חני</strong> החרדית, <strong>ראמי</strong> הערבי-ישראלי ו<strong>קלרה</strong> הצרפתייה מפריז (באירועים שמסוקרים גם בתקשורת האירופית).
               </li>
               <li>
-                <strong>ובסוף — יוצאים לדבר מתוך סקרנות:</strong> מה שנשאר אחרי הקריאה הוא ללכת ולדבר עם אנשים בעלי דעות שונות ולהביא לשיחה סקרנות — וכאן אנחנו עוזרים עם שאלה ממוקדת ורעיונות לנושאי שיחה (״סביב שולחן השבת״), שיעזרו לברור ולהבין ביחד את האמת.
+                <strong>ובסוף — יוצאים לדבר מתוך סקרנות:</strong> מה שנשאר אחרי הקריאה הוא ללכת ולדבר עם אנשים בעלי דעות שונות ולהביא לשיחה סקרנות — וכאן אנחנו עוזרים עם שאלה ממוקדת ורעיונות לנושאי שיחה (״המשך לשיחת אמת״ ביומונים, ו״סביב שולחן השבת״ בגיליון המיוחד של יום שישי), שיעזרו לברור ולהבין ביחד את האמת.
               </li>
             </ul>
           </div>
@@ -385,12 +394,12 @@
             </div>
 
             <label class="desk-field">
-              <span>סביב שולחן השבת — תמונת החיבור בין שני הצדדים</span>
+              <span>המשך לשיחת אמת (ובגיליון שישי: סביב שולחן השבת) — מה רואים כשמחברים את שתי התמונות?</span>
               <textarea id="draft-common-input" rows="2" maxlength="1200" required></textarea>
             </label>
 
             <label class="desk-field">
-              <span>השאלה המודגשת לשולחן השבת (מה הדבר הנכון שצריך לעשות?)</span>
+              <span>השאלה המודגשת להמשך שיחת אמת / לשולחן השבת (מה הדבר הנכון שצריך לעשות?)</span>
               <textarea id="draft-question-input" rows="2" maxlength="600" required placeholder="שאלת מבחן מעשית שמעבירה את הדיון מהאשמות לפתרון..."></textarea>
             </label>
 

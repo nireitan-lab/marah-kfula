@@ -98,7 +98,7 @@ function formatHebrewJewishDateline(dayIso, editionType = 'daily') {
   const yearNum = Number(parts.find((p) => p.type === 'year')?.value || 0);
   const dayHeb = HEB_DAYS_GEMATRIA[dayNum] || String(dayNum);
   const yearHeb = yearNum >= 5000 ? formatHebrewYearGematria(yearNum) : String(yearNum);
-  const prefix = editionType === 'shabbat' ? 'מהדורת שבת' : 'גיליון יומי';
+  const prefix = editionType === 'shabbat' ? 'גיליון מיוחד לשבת' : 'גיליון יומי';
   return `${prefix} · ${weekday}, ${dayHeb} ב${month.replace(/^ב/, '')} ${yearHeb}`;
 }
 
@@ -454,7 +454,11 @@ async function callGeminiJsonWithFallback(prompt, candidateModels, apiKey, tempe
   throw lastErr || new Error('No compatible Gemini model succeeded');
 }
 
-function buildSharedStorySchemaRules(displayDate) {
+function buildSharedStorySchemaRules(displayDate, isShabbat = false) {
+  const synthesisInstruction = isShabbat
+    ? `   - commonGround: פסקה מאזנת המחברת את התמונות מתוך שאיפה לברור את האמת ביחד ("סביב שולחן השבת")\n   - shabbatQuestion: שאלה אחת חדה, מעשית והוגנת לשולחן השבת שעוזרת לכולם לחשוב מה הדבר הנכון לעשות במקום להאשים.`
+    : `   - commonGround: פסקה מאזנת המחברת את שתי התמונות מתוך שאיפה לברור את האמת ביחד ("המשך לשיחת אמת" — אל תזכיר כאן את השבת)\n   - shabbatQuestion: שאלה אחת חדה, מעשית והוגנת להמשך שיחת אמת בין אנשים משני הצדדים, שעוזרת לכולם לחשוב מה הדבר הנכון לעשות במקום להאשים (אל תזכיר כאן את שולחן השבת — זהו גיליון יומון רגיל).`;
+
   return `כללים מחייבים:
 1. כתוב בעברית עיתונאית תקנית, מדויקת ורהוטה ללא שגיאות כתיב, ללא אותיות באנגלית בתוך מילים בעברית, ללא סלנג, ללא אימוג'ים וללא זלזול באף צד.
 2. בכל מערך quotes חובה להשתמש אך ורק בכתובות URL, שמות ערוצים וכותרות אמיתיים מתוך הנתונים שסופקו לך — אל תמציא קישורים לעולם.
@@ -469,8 +473,7 @@ function buildSharedStorySchemaRules(displayDate) {
    - arabFeed (הפיד של ראמי - הזווית הערבית-ישראלית, לשון זכר): { outletsSummary, summary, blindspot, pain, quotes } — **שים לב לציטוטים של ראמי**: בדוק הן את arabArticles באשכולות והן את המאגר הכללי arabArticles למטה (שכולל כתבות בערבית ובעברית מאתרים כמו ערב 48 / عرب 48, פאנט / بانيت, מכאן / مكان, בוקרא / بكرا, אל-ערב / العرب, שיחה מקומית). אם יש שם כתבה או כתבות שעוסקות בנושא (או קשורות אליו ישירות), חובה לשבץ אותן ב-arabFeed.quotes עם ה-URL המקורי, לתרגם לעברית תקנית ומדויקת את headline ואת quote, ולכתוב את שם כלי התקשורת בעברית ב-outlet (למשל "ערב 48", "פאנט", "מכאן", "בוקרא", "אל-ערב", "שיחה מקומית"). ב-outletsSummary כתוב תמיד רשימה קצרה של שמות מקורות בלבד — לעולם אל תכתוב משפט התנצלות ארוך בתוך outletsSummary. אם הנושא כלל לא הופיע ב-arabArticles, החזר quotes: [].
    - worldFeed (הפיד של קלרה מפריז - מבט מאירופה, לשון נקבה): **תנאי מחייב** — בדוק אם הנושא סוקר בפועל בתוך worldArticles (או בציטוטי החוץ המאומתים מהשבוע). אם כן, הפק אובייקט worldFeed הכולל את הזווית האירופית מבחוץ (outletsSummary, summary, blindspot, pain) ומערך quotes המתורגמים לעברית מתוך הכתבות המתאימות. **אם האירוע פנים-ישראלי ולא הופיע בסיקור הבינלאומי — החזר worldFeed: null כדי שהכפתור של קלרה לא יוצג בכתבה זו.**
    - בכל מערך quotes, כל פריט חייב להיות בדיוק במבנה: { "outlet": "שם כלי התקשורת", "stanceTag": "תגית קצרה על זווית המסגור", "headline": "כותרת הידיעה בעברית", "quote": "מובאה קצרה ונקייה בעברית מהתקציר ללא קודי HTML", "url": "כתובת ה-URL המקורית מהנתונים" }
-   - commonGround: פסקה מאזנת המחברת את התמונות מתוך שאיפה לברור את האמת ביחד ("סביב שולחן השבת")
-   - shabbatQuestion: שאלה אחת חדה, מעשית והוגנת לשולחן השבת שעוזרת לכולם לחשוב מה הדבר הנכון לעשות במקום להאשים.`;
+${synthesisInstruction}`;
 }
 
 async function synthesizeDailyOrSundayWithGemini(
@@ -496,7 +499,7 @@ async function synthesizeDailyOrSundayWithGemini(
 ${scopeIntro}
 בחר או סנתז את 3 הכתבות המהותיות ביותר מתוך האשכולות שלהלן.
 
-${buildSharedStorySchemaRules(displayDate)}
+${buildSharedStorySchemaRules(displayDate, false)}
 
 נתוני האשכולות החיים מישראל:
 ${JSON.stringify(topClusters, null, 2)}
@@ -598,7 +601,7 @@ async function synthesizeShabbatBatchWithGemini({
   candidateModels,
   apiKey
 }) {
-  const displayDate = `מהדורת שבת · סיכום השבוע · ${formatHebrewDisplayDate(editionDay)}`;
+  const displayDate = `גיליון מיוחד לשבת · סיכום השבוע · ${formatHebrewDisplayDate(editionDay)}`;
   const exclusionRule =
     excludedTitles.length > 0
       ? `\nחשוב מאוד — מניעת כפילות עם חלק א׳ של מהדורת השבת:\nהנושאים הבאים כבר נבחרו ונכתבו בכתבות 1–3 של המהדורה. **אסור לחזור עליהם או לבחור נושא חופף להם** — בחר 3 פרשות שבועיות מהותיות ומקטבות **אחרות** מתוך אירועי השבוע:\n${excludedTitles
@@ -606,12 +609,12 @@ async function synthesizeShabbatBatchWithGemini({
           .join('\n')}\n`
       : `\nבחר את 3 הפרשות המרכזיות, החשובות והמקטבות ביותר של השבוע כולו (כתבות 1–3 הפותחות את מהדורת השבת).\n`;
 
-  const prompt = `אתה העורך הראשי של "מראה כפולה" — והיום יום שישי (${editionDay}), מועד סגירת **מהדורת השבת המורחבת (6 כתבות השבוע)**.
+  const prompt = `אתה העורך הראשי של "מראה כפולה" — והיום יום שישי (${editionDay}), מועד סגירת **גיליון השבת המיוחד (6 כתבות סיכום השבוע)**.
 מהדורת השבת מסכמת את אירועי השיא של כל השבוע האחרון (מאז מהדורת השבת הקודמת) מבחינת חשיבות ציבורית וקיטוב בין המחנות בישראל.
 - הכתבות במהדורת השבת יכולות להעמיק ולסכם נושאים מרכזיים שהופיעו ביומונים במהלך השבוע או להביא נושאים מהותיים חדשים מהשבוע.
 - הכתבות יכולות להתייחס לאירועים שקרו מוקדם יותר השבוע (למשל הפגנות במוצאי שבת, דיונים בתחילת השבוע וכדומה), אך **חייבות להיות מעודכנות בכל התפתחויות ההמשך** שקרו מאז ועד יום שישי (כגון תגובות, החלטות המשך, כתבות מעקב או עימותים נוספים סביב אותו אירוע).
 ${exclusionRule}
-${buildSharedStorySchemaRules(displayDate)}
+${buildSharedStorySchemaRules(displayDate, true)}
 
 אשכולות החדשות של השבוע האחרון מסריקת העיתונות החיה (7 ימים אחרונים):
 ${JSON.stringify(weeklyClusters.slice(0, 16), null, 2)}

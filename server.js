@@ -558,11 +558,18 @@ app.get('/api/stories', async (req, res) => {
       list.sort((a, b) => (a.order || 99) - (b.order || 99) || (b.createdAt || 0) - (a.createdAt || 0));
     }
 
+    const isFridayIso = (dayIso) => {
+      if (!dayIso || !/^\d{4}-\d{2}-\d{2}$/.test(dayIso)) return false;
+      return parseIsoDayToUtcNoon(dayIso).getUTCDay() === 5;
+    };
+
     const sortedDays = Array.from(byDay.keys()).sort((a, b) => b.localeCompare(a));
     const availableDays = sortedDays.map((day) => {
       const list = byDay.get(day) || [];
       const isShabbat =
-        list[0]?.editionType === 'shabbat' || list.length > 3;
+        list[0]?.editionType === 'shabbat' ||
+        list.length > 3 ||
+        (list[0]?.editionType !== 'daily' && isFridayIso(day));
       const maxCount = isShabbat ? 6 : 3;
       return {
         day,
@@ -570,7 +577,7 @@ app.get('/api/stories', async (req, res) => {
         dateLabel: formatHebrewGregorianDate(day),
         hebrewDay:
           list[0]?.editionHebrewDay ||
-          `${isShabbat ? 'מהדורת שבת' : 'גיליון יומי'} · ${formatHebrewCalendarDate(day)}`,
+          `${isShabbat ? 'גיליון מיוחד לשבת' : 'גיליון יומי'} · ${formatHebrewCalendarDate(day)}`,
         count: Math.min(maxCount, list.length),
         leadTitle: list[0]?.title || ''
       };
@@ -593,13 +600,18 @@ app.get('/api/stories', async (req, res) => {
 
     const rawDayList = byDay.get(selectedDay) || [];
     const isSelectedShabbat =
-      rawDayList[0]?.editionType === 'shabbat' || rawDayList.length > 3;
+      rawDayList[0]?.editionType === 'shabbat' ||
+      rawDayList.length > 3 ||
+      (rawDayList[0]?.editionType !== 'daily' && isFridayIso(selectedDay));
     const dayStories = rawDayList.slice(0, isSelectedShabbat ? 6 : 3);
-    const editionHebrewDay =
-      dayStories[0]?.editionHebrewDay ||
-      `${isSelectedShabbat ? 'מהדורת שבת' : 'גיליון יומי'} · ${formatHebrewCalendarDate(selectedDay)}`;
+    const rawHebDay = dayStories[0]?.editionHebrewDay || '';
+    const editionHebrewDay = isSelectedShabbat
+      ? rawHebDay
+        ? rawHebDay.replace(/^מהדורת שבת|^גיליון יומי/, 'גיליון מיוחד לשבת')
+        : `גיליון מיוחד לשבת · ${formatHebrewCalendarDate(selectedDay)}`
+      : rawHebDay || `גיליון יומי · ${formatHebrewCalendarDate(selectedDay)}`;
     const editionTitle = isSelectedShabbat
-      ? `מהדורת שבת · סיכום השבוע · ${formatHebrewGregorianDate(selectedDay)}`
+      ? `גיליון מיוחד לשבת · סיכום השבוע · ${formatHebrewGregorianDate(selectedDay)}`
       : `מהדורת סוף היום · ${formatHebrewGregorianDate(selectedDay)}`;
 
     res.json({
