@@ -68,6 +68,7 @@ let selectedStoryId = new URL(window.location.href).searchParams.get('story') ||
 let latestEditionDay = '';
 let editionTitleState = '';
 let editionHebrewDayState = '';
+let editionTypeState = 'daily';
 let calendarOpen = false;
 
 let userDrafts = [];
@@ -91,7 +92,14 @@ function isEditorModeEnabled() {
 }
 
 const HEBREW_LETTERS = ['א', 'ב', 'ג', 'ד', 'ה', 'ו'];
-const ARTICLE_ORDINALS = ['כתבה ראשונה', 'כתבה שנייה', 'כתבה שלישית', 'כתבה רביעית', 'כתבה חמישית'];
+const ARTICLE_ORDINALS = [
+  'כתבה ראשונה',
+  'כתבה שנייה',
+  'כתבה שלישית',
+  'כתבה רביעית',
+  'כתבה חמישית',
+  'כתבה שישית'
+];
 const SHORT_HEBREW_MONTHS = [
   'ינו׳',
   'פבר׳',
@@ -346,28 +354,37 @@ function formatOutletsLine(rawOutlets) {
   return `מקורות: ${txt}`;
 }
 
+function truncateForPrint(str, maxChars = 215) {
+  const clean = String(str || '').trim();
+  if (clean.length <= maxChars) return clean;
+  const cut = clean.slice(0, maxChars);
+  const lastSpace = cut.lastIndexOf(' ');
+  return `${(lastSpace > 120 ? cut.slice(0, lastSpace) : cut).trim()}…`;
+}
+
 function renderPressClippings(quotes, { forPrint = false } = {}) {
   const valid = getValidQuotes(quotes);
   if (!valid.length) return '';
-  const list = forPrint ? valid.slice(0, 2) : valid;
+  const list = forPrint ? valid.slice(0, 1) : valid;
   return list
-    .map(
-      (q) => `
+    .map((q) => {
+      const quoteText = forPrint ? truncateForPrint(q.quote, 195) : q.quote;
+      return `
       <div class="press-clipping">
         <div class="clipping-outlet-bar">
           <span class="clipping-outlet-name">${escapeHtml(q.outlet)}</span>
           ${q.stanceTag ? `<span class="clipping-stance">${escapeHtml(q.stanceTag)}</span>` : ''}
         </div>
         <h5 class="clipping-headline">״${escapeHtml(q.headline)}״</h5>
-        ${q.quote ? `<blockquote class="clipping-quote">״${escapeHtml(q.quote)}״</blockquote>` : ''}
+        ${quoteText ? `<blockquote class="clipping-quote">״${escapeHtml(quoteText)}״</blockquote>` : ''}
         ${
           !forPrint && q.url
             ? `<a class="clipping-link" href="${escapeHtml(q.url)}" target="_blank" rel="noopener noreferrer">לקריאת הידיעה המלאה במקור ↗</a>`
             : ''
         }
       </div>
-    `
-    )
+    `;
+    })
     .join('');
 }
 
@@ -419,7 +436,7 @@ function renderPersonaColumn(story, personaKey, { forPrint = false } = {}) {
   `;
 }
 
-// --- Article Audio Narration Engine (Deep Male Bass Voice matching /about video) ---
+// --- Instant Pre-Generated Article Audio Narration Engine ---
 const SPEED_OPTIONS = [1, 1.15, 1.3];
 const narrationState = {
   storyId: null,
@@ -427,9 +444,7 @@ const narrationState = {
   speedIdx: 0,
   currentTime: 0,
   duration: 0,
-  audioEl: null,
-  audioCtx: null,
-  eqWired: false
+  audioEl: null
 };
 
 function formatAudioClock(sec) {
@@ -443,13 +458,19 @@ function formatAudioClock(sec) {
 function ensureNarrationAudioElement() {
   if (narrationState.audioEl) return narrationState.audioEl;
   const audio = new Audio();
-  audio.preload = 'none';
-  audio.crossOrigin = 'anonymous';
+  audio.preload = 'auto';
 
   audio.addEventListener('playing', () => {
     if (!narrationState.storyId) return;
     narrationState.status = 'playing';
     updateNarrationUiDom();
+  });
+
+  audio.addEventListener('canplay', () => {
+    if (narrationState.storyId && narrationState.status === 'loading' && !audio.paused) {
+      narrationState.status = 'playing';
+      updateNarrationUiDom();
+    }
   });
 
   audio.addEventListener('pause', () => {
@@ -494,41 +515,6 @@ function ensureNarrationAudioElement() {
 
   narrationState.audioEl = audio;
   return audio;
-}
-
-function attachWarmBassEq(audio) {
-  if (narrationState.eqWired) {
-    if (narrationState.audioCtx && narrationState.audioCtx.state === 'suspended') {
-      narrationState.audioCtx.resume().catch(() => {});
-    }
-    return;
-  }
-  try {
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return;
-    const ctx = new Ctx();
-    const src = ctx.createMediaElementSource(audio);
-    const bassFilter = ctx.createBiquadFilter();
-    bassFilter.type = 'lowshelf';
-    bassFilter.frequency.value = 115;
-    bassFilter.gain.value = 3.1;
-
-    const presenceFilter = ctx.createBiquadFilter();
-    presenceFilter.type = 'peaking';
-    presenceFilter.frequency.value = 3200;
-    presenceFilter.Q.value = 1.1;
-    presenceFilter.gain.value = 1.2;
-
-    src.connect(bassFilter);
-    bassFilter.connect(presenceFilter);
-    presenceFilter.connect(ctx.destination);
-
-    narrationState.audioCtx = ctx;
-    narrationState.eqWired = true;
-    if (ctx.state === 'suspended') {
-      ctx.resume().catch(() => {});
-    }
-  } catch (_) {}
 }
 
 function buildFallbackSpeechText(story) {
@@ -616,7 +602,6 @@ async function toggleStoryNarration(storyId) {
       return;
     }
     if (narrationState.status === 'paused' && audio.src) {
-      attachWarmBassEq(audio);
       narrationState.status = 'playing';
       updateNarrationUiDom();
       audio.play().catch(() => {});
@@ -624,7 +609,7 @@ async function toggleStoryNarration(storyId) {
     }
   }
 
-  // Starting a fresh story narration
+  // Start playing pre-generated story MP3 immediately via native HTML5 Audio
   if ('speechSynthesis' in window) {
     try {
       window.speechSynthesis.cancel();
@@ -635,9 +620,7 @@ async function toggleStoryNarration(storyId) {
     audio.pause();
   } catch (_) {}
 
-  const activeExtras = Array.from(expandedExtraPerspectives.get(storyId) || []);
-  const qs = activeExtras.length ? `?extras=${encodeURIComponent(activeExtras.join(','))}` : '';
-  const srcUrl = `/api/stories/${encodeURIComponent(storyId)}/audio${qs}`;
+  const srcUrl = `/api/stories/${encodeURIComponent(storyId)}/audio`;
 
   narrationState.storyId = storyId;
   narrationState.status = 'loading';
@@ -647,9 +630,10 @@ async function toggleStoryNarration(storyId) {
 
   audio.src = srcUrl;
   audio.playbackRate = SPEED_OPTIONS[narrationState.speedIdx];
-  attachWarmBassEq(audio);
   try {
     await audio.play();
+    narrationState.status = 'playing';
+    updateNarrationUiDom();
   } catch (err) {
     if (err && err.name === 'AbortError') return;
     if (!startBrowserSpeechFallback(story)) {
@@ -693,7 +677,7 @@ function updateNarrationUiDom() {
     if (!isThis) {
       btn.textContent = '▶ שמיעת הכתבה';
     } else if (narrationState.status === 'loading') {
-      btn.textContent = '◌ מכין קריינות...';
+      btn.textContent = '◌ פותח הקראה...';
     } else if (narrationState.status === 'playing' || narrationState.status === 'fallback') {
       btn.textContent = '⏸ השהה קריינות';
     } else {
@@ -721,7 +705,7 @@ function updateNarrationUiDom() {
     }
     if (statusEl) {
       if (narrationState.status === 'loading') {
-        statusEl.textContent = 'מכין הקראה בקול קריין העיתון...';
+        statusEl.textContent = 'טוען הקראה מוכנה...';
       } else if (narrationState.status === 'playing' || narrationState.status === 'fallback') {
         statusEl.textContent = 'מקריא כעת את הכתבה';
       } else {
@@ -735,7 +719,7 @@ function updateNarrationUiDom() {
   });
 }
 
-// --- Full-Edition Classic Broadsheet Newspaper Print Layout (all 3 stories) ---
+// --- Full-Edition Classic Broadsheet Newspaper Print Layout (Zero Opinion Overflow!) ---
 function renderPrintExtraSummaryBox(story) {
   const extras = [];
   if (story.harediFeed && story.harediFeed.summary) {
@@ -759,6 +743,7 @@ function renderPrintExtraSummaryBox(story) {
         ${extras
           .map(({ meta, feed }) => {
             const pronoun = meta.isFemale ? 'שלה' : 'שלו';
+            const blindspotPronoun = meta.isFemale ? 'אצלה' : 'אצלו';
             const outLine = formatOutletsLine(feed.outletsSummary);
             const firstQuote = getValidQuotes(feed.quotes)[0];
             return `
@@ -771,7 +756,18 @@ function renderPrintExtraSummaryBox(story) {
                     ${outLine ? `<div class="print-extra-outlets">${escapeHtml(outLine)}</div>` : ''}
                   </div>
                 </div>
-                <p class="print-extra-summary">${escapeHtml(feed.summary)}</p>
+                <p class="print-extra-summary print-only-onepage">${escapeHtml(truncateForPrint(feed.summary, 215))}</p>
+                <p class="print-extra-summary print-only-twopage">${escapeHtml(feed.summary)}</p>
+                ${
+                  feed.blindspot
+                    ? `<div class="print-extra-deep-item print-only-twopage"><strong>מה כמעט לא מופיע ${blindspotPronoun} בפיד:</strong> ${escapeHtml(feed.blindspot)}</div>`
+                    : ''
+                }
+                ${
+                  feed.pain
+                    ? `<div class="print-extra-deep-item print-only-twopage"><strong>מה באמת כואב ומדאיג:</strong> ${escapeHtml(feed.pain)}</div>`
+                    : ''
+                }
                 ${
                   firstQuote
                     ? `<div class="print-extra-quote"><strong>${escapeHtml(firstQuote.outlet)}:</strong> ״${escapeHtml(firstQuote.headline)}״</div>`
@@ -781,6 +777,73 @@ function renderPrintExtraSummaryBox(story) {
             `;
           })
           .join('')}
+      </div>
+    </div>
+  `;
+}
+
+function renderFrontPageCoverHtml(stories, isShabbat) {
+  const lead = stories[0];
+  const rest = stories.slice(1);
+  const coverKicker = isShabbat
+    ? `שער מהדורת השבת · ${stories.length} הכתבות המהותיות והמקטבות ביותר של השבוע`
+    : `שער הגיליון היומי · ${stories.length} הכתבות המהותיות של היום`;
+
+  const renderDigestCard = (s, idx, isLead = false) => {
+    const firstFact = (s.agreedFacts && s.agreedFacts[0]) || '';
+    const aviPreview = truncateForPrint(s.rightFeed?.summary || '', isLead ? 175 : 125);
+    const noaPreview = truncateForPrint(s.leftFeed?.summary || '', isLead ? 175 : 125);
+    return `
+      <div class="print-cover-card ${isLead ? 'print-cover-lead' : ''}">
+        <div class="print-cover-card-top">
+          <span class="print-cover-ord" data-cover-ord-idx="${idx}">${ARTICLE_ORDINALS[idx] || `כתבה ${idx + 1}`} · עמוד ${idx + 2}</span>
+          <span class="print-cover-cat">${escapeHtml(s.category)}</span>
+          <span class="print-cover-gap">מדד פער המציאות: ${Number(s.gapScore)}%</span>
+        </div>
+        <h3 class="print-cover-headline">${escapeHtml(s.title)}</h3>
+        ${firstFact ? `<p class="print-cover-fact"><strong>בעובדות המוסכמות:</strong> ${escapeHtml(truncateForPrint(firstFact, isLead ? 210 : 145))}</p>` : ''}
+        <div class="print-cover-split">
+          <div><strong>בפיד של אבי (ימין):</strong> ${escapeHtml(aviPreview)}</div>
+          <div><strong>בפיד של נועה (מרכז-שמאל):</strong> ${escapeHtml(noaPreview)}</div>
+        </div>
+        ${
+          s.shabbatQuestion
+            ? `<div class="print-cover-question"><strong>השאלה לשולחן השבת:</strong> ״${escapeHtml(truncateForPrint(s.shabbatQuestion, 160))}״</div>`
+            : ''
+        }
+      </div>
+    `;
+  };
+
+  if (isShabbat || stories.length > 3) {
+    return `
+      <div class="print-front-cover">
+        <div class="print-cover-banner">${escapeHtml(coverKicker)}</div>
+        <div class="print-cover-grid-6">
+          ${stories.map((s, idx) => renderDigestCard(s, idx, false)).join('')}
+        </div>
+        <div class="print-cover-guide">
+          <span>איך קוראים בגיליון? בכל כתבה מופיעים תחילה הדיווח העובדתי המוסכם, אחריו ההשוואה המלאה בין הפידים, ולבסוף השאלה לשולחן השבת.</span>
+          <span data-cover-total-pages="1">שער הגיליון · עמוד 1 מתוך ${stories.length + 1}</span>
+        </div>
+      </div>
+    `;
+  }
+
+  return `
+    <div class="print-front-cover">
+      <div class="print-cover-banner">${escapeHtml(coverKicker)}</div>
+      ${lead ? renderDigestCard(lead, 0, true) : ''}
+      ${
+        rest.length
+          ? `<div class="print-cover-grid-2">
+              ${rest.map((s, rIdx) => renderDigestCard(s, rIdx + 1, false)).join('')}
+            </div>`
+          : ''
+      }
+      <div class="print-cover-guide">
+        <span>בעמודים הבאים: הכתבות המלאות של הגיליון — עובדות מוסכמות, השוואת הפידים של אבי ונועה, זוויות נוספות ושאלות לשולחן השבת.</span>
+        <span data-cover-total-pages="1">שער הגיליון · עמוד 1 מתוך ${stories.length + 1}</span>
       </div>
     </div>
   `;
@@ -808,108 +871,196 @@ function renderSinglePrintStory(story, idx, total) {
       ? `<div class="newspaper-fact-col">${rightFacts}</div><div class="newspaper-fact-col">${leftFacts}</div>`
       : `<div class="newspaper-fact-col">${rightFacts}</div>`;
 
-  const gapFactorsLine = (story.gapFactors || [])
+  const gapFactors = story.gapFactors || [];
+  const gapFactorsLine = gapFactors
     .map((f, i) => `${HEBREW_LETTERS[i] || i + 1}. ${escapeHtml(f.title)}: ${Number(f.score)}%`)
     .join(' · ');
 
+  const fullGapFactorsBox = gapFactors.length
+    ? `<div class="print-full-gap-breakdown print-only-twopage">
+         <div class="print-extra-box-title">פירוט מדד פער המציאות בכתבה זו (${Number(story.gapScore)}% · ${escapeHtml(story.gapLabel || 'פער גבוה')})</div>
+         <div class="print-gap-breakdown-cols">
+           ${gapFactors
+             .map(
+               (f, i) => `
+                 <div class="print-gap-breakdown-item">
+                   <strong>${HEBREW_LETTERS[i] || i + 1}. ${escapeHtml(f.title)} (${Number(f.score)}%)</strong>
+                   <p>${escapeHtml(f.detail || '')}</p>
+                 </div>
+               `
+             )
+             .join('')}
+         </div>
+       </div>`
+    : '';
+
+  const extraBoxHtml = renderPrintExtraSummaryBox(story);
+
   return `
-    <article class="print-broadsheet-story ${idx > 0 ? 'print-story-pagebreak' : ''}">
-      <div class="print-story-header">
-        <div>
-          <div class="rubric-kicker">
-            ${ARTICLE_ORDINALS[idx] || `כתבה ${idx + 1}`} מתוך ${total} · ${escapeHtml(story.category)} · ${escapeHtml(story.editionDate)}
+    <article class="print-broadsheet-story print-story-pagebreak" data-print-story-idx="${idx}">
+      <div class="print-story-top-group">
+        <div class="print-running-folio">
+          <span>מַרְאָה כְּפוּלָה · ${escapeHtml(editionTitleState || story.editionDate)}</span>
+          <span data-story-folio-idx="${idx}">${ARTICLE_ORDINALS[idx] || `כתבה ${idx + 1}`} מתוך ${total}</span>
+        </div>
+
+        <div class="print-story-header">
+          <div>
+            <div class="rubric-kicker">
+              ${ARTICLE_ORDINALS[idx] || `כתבה ${idx + 1}`} · ${escapeHtml(story.category)}
+            </div>
+            <h2 class="print-story-headline">${escapeHtml(story.title)}</h2>
           </div>
-          <h2 class="print-story-headline">${escapeHtml(story.title)}</h2>
+          <div class="print-gap-box">
+            <div class="print-gap-label">מדד פער המציאות</div>
+            <div class="print-gap-score">${Number(story.gapScore)}% · ${escapeHtml(story.gapLabel || 'פער גבוה')}</div>
+            ${gapFactorsLine ? `<div class="print-gap-factors">${gapFactorsLine}</div>` : ''}
+          </div>
         </div>
-        <div class="print-gap-box">
-          <div class="print-gap-label">מדד פער המציאות</div>
-          <div class="print-gap-score">${Number(story.gapScore)}% · ${escapeHtml(story.gapLabel || 'פער גבוה')}</div>
-          ${gapFactorsLine ? `<div class="print-gap-factors">${gapFactorsLine}</div>` : ''}
-        </div>
+
+        <section class="print-facts-section">
+          <div class="print-section-head">
+            <h3>א. הדיווח העובדתי המוסכם</h3>
+            <span>עובדות מתועדות המופיעות בכל כלי התקשורת — ללא פרשנות</span>
+          </div>
+          <div class="newspaper-two-cols">${factsCols}</div>
+          ${
+            story.disputedFacts
+              ? `<div class="disputed-footnote"><strong>במחלוקת עובדתית:</strong> ${escapeHtml(story.disputedFacts)}</div>`
+              : ''
+          }
+        </section>
+
+        <section class="print-dual-section">
+          <div class="print-section-head">
+            <h3>ב. אותו אירוע, שני עולמות — הפיד של אבי מול הפיד של נועה</h3>
+            <span>השוואה ישירה בין המסגור, השטחים המתים והציטוטים בכל צד</span>
+          </div>
+          <div class="persona-exposure-dual print-dual-cols">
+            ${renderPersonaColumn(story, 'right', { forPrint: true })}
+            ${renderPersonaColumn(story, 'left', { forPrint: true })}
+          </div>
+        </section>
       </div>
 
-      <section class="print-facts-section">
-        <div class="print-section-head">
-          <h3>א. הדיווח העובדתי המוסכם</h3>
-          <span>עובדות מתועדות המופיעות בכל כלי התקשורת — ללא פרשנות</span>
+      <div class="print-story-bottom-group">
+        <div class="print-continuation-header">
+          <span>מַרְאָה כְּפוּלָה · המשך ${ARTICLE_ORDINALS[idx] || `כתבה ${idx + 1}`}: ${escapeHtml(story.title)}</span>
+          <span data-story-cont-folio-idx="${idx}">זוויות נוספות וסביב שולחן השבת</span>
         </div>
-        <div class="newspaper-two-cols">${factsCols}</div>
+
+        ${fullGapFactorsBox}
+
+        ${extraBoxHtml}
+
+        <footer class="print-shabbat-box">
+          <div>
+            <h3 class="synthesis-heading">ג. סביב שולחן השבת — מה רואים כשמחברים את שתי התמונות?</h3>
+            <p class="synthesis-text">${escapeHtml(story.commonGround || '')}</p>
+          </div>
+          ${
+            story.shabbatQuestion
+              ? `<div class="shabbat-question-callout">
+                  <div class="shabbat-question-kicker">השאלה שבאמת צריך לשאול סביב שולחן השבת:</div>
+                  <p class="shabbat-question-text">״${escapeHtml(story.shabbatQuestion)}״</p>
+                </div>`
+              : ''
+          }
+        </footer>
+
         ${
-          story.disputedFacts
-            ? `<div class="disputed-footnote"><strong>במחלוקת עובדתית:</strong> ${escapeHtml(story.disputedFacts)}</div>`
+          idx === total - 1
+            ? `<div class="print-edition-footer">
+                 <span>מַרְאָה כְּפוּלָה — מהדורת דפוס לשולחן השבת · מיזם חברתי עצמאי ללא מטרות רווח</span>
+                 <span>לקריאה אינטראקטיבית וקישורים לכתבות המקור: ${escapeHtml(window.location.origin)}</span>
+               </div>`
             : ''
         }
-      </section>
-
-      <section class="print-dual-section">
-        <div class="print-section-head">
-          <h3>ב. אותו אירוע, שני עולמות — הפיד של אבי מול הפיד של נועה</h3>
-          <span>השוואה ישירה בין המסגור, השטחים המתים והציטוטים בכל צד</span>
-        </div>
-        <div class="persona-exposure-dual print-dual-cols">
-          ${renderPersonaColumn(story, 'right', { forPrint: true })}
-          ${renderPersonaColumn(story, 'left', { forPrint: true })}
-        </div>
-        ${renderPrintExtraSummaryBox(story)}
-      </section>
-
-      <footer class="print-shabbat-box">
-        <div>
-          <h3 class="synthesis-heading">ג. סביב שולחן השבת — מה רואים כשמחברים את שתי התמונות?</h3>
-          <p class="synthesis-text">${escapeHtml(story.commonGround || '')}</p>
-        </div>
-        ${
-          story.shabbatQuestion
-            ? `<div class="shabbat-question-callout">
-                <div class="shabbat-question-kicker">השאלה שבאמת צריך לשאול סביב שולחן השבת:</div>
-                <p class="shabbat-question-text">״${escapeHtml(story.shabbatQuestion)}״</p>
-              </div>`
-            : ''
-        }
-      </footer>
+      </div>
     </article>
   `;
+}
+
+function calibratePrintStoryPageFits(sheet) {
+  // Measure each story at exact A4 printable width (188mm) with true print CSS rules active
+  // so every story either fits completely onto 1 balanced A4 page (standard or compact)
+  // OR cleanly breaks onto a rich 2-page spread without EVER splitting any opinion column!
+  const A4_SINGLE_PAGE_MAX_PX = 1036; // ~274mm printable height (297mm - 19.5mm margins - safety buffer)
+  sheet.classList.add('is-measuring-print');
+  let pageCursor = 2; // Page 1 is always the dedicated Front Cover
+  const startPages = [];
+  const pageSpans = [];
+  try {
+    const storyEls = sheet.querySelectorAll('.print-broadsheet-story');
+    storyEls.forEach((el, idx) => {
+      el.classList.remove('is-compact-fit', 'is-two-page-spread');
+      el.style.minHeight = '0';
+      const naturalH = el.scrollHeight;
+      let span = 1;
+
+      if (naturalH > A4_SINGLE_PAGE_MAX_PX) {
+        el.classList.add('is-compact-fit');
+        const compactH = el.scrollHeight;
+        if (compactH > A4_SINGLE_PAGE_MAX_PX) {
+          el.classList.remove('is-compact-fit');
+          el.classList.add('is-two-page-spread');
+          span = 2;
+        }
+      }
+      el.style.minHeight = '';
+      startPages[idx] = pageCursor;
+      pageSpans[idx] = span;
+      pageCursor += span;
+    });
+  } finally {
+    sheet.classList.remove('is-measuring-print');
+  }
+
+  const totalPages = pageCursor - 1;
+  const totalStories = startPages.length;
+  startPages.forEach((startPg, idx) => {
+    const span = pageSpans[idx];
+    const ordLabel = ARTICLE_ORDINALS[idx] || `כתבה ${idx + 1}`;
+    const pageText = span === 2 ? `עמודים ${startPg}–${startPg + 1}` : `עמוד ${startPg}`;
+    const coverOrdEl = sheet.querySelector(`[data-cover-ord-idx="${idx}"]`);
+    if (coverOrdEl) {
+      coverOrdEl.textContent = `${ordLabel} · ${pageText}`;
+    }
+    const folioEl = sheet.querySelector(`[data-story-folio-idx="${idx}"]`);
+    if (folioEl) {
+      folioEl.textContent = `${ordLabel} מתוך ${totalStories} · עמוד ${startPg} מתוך ${totalPages}`;
+    }
+    const contFolioEl = sheet.querySelector(`[data-story-cont-folio-idx="${idx}"]`);
+    if (contFolioEl && span === 2) {
+      contFolioEl.textContent = `עמוד ${startPg + 1} מתוך ${totalPages}`;
+    }
+  });
+  const totalCoverEl = sheet.querySelector('[data-cover-total-pages="1"]');
+  if (totalCoverEl) {
+    totalCoverEl.textContent = `שער הגיליון · עמוד 1 מתוך ${totalPages}`;
+  }
 }
 
 function populatePrintEditionSheet() {
   const sheet = document.getElementById('print-edition-sheet');
   if (!sheet) return false;
-  const stories = storiesState.slice(0, 3);
+  const isShabbat = editionTypeState === 'shabbat' || storiesState.length > 3;
+  const stories = storiesState.slice(0, isShabbat ? 6 : 6);
   if (!stories.length) {
     sheet.innerHTML = '';
     return false;
   }
 
-  const tocHtml = `
-    <div class="print-frontpage-toc">
-      <div class="print-toc-kicker">בשער גיליון זה — ${stories.length} הכתבות המהותיות של היום:</div>
-      <div class="print-toc-grid">
-        ${stories
-          .map(
-            (s, i) => `
-          <div class="print-toc-item">
-            <div class="print-toc-meta">${ARTICLE_ORDINALS[i] || `כתבה ${i + 1}`} · ${escapeHtml(s.category)} · פער ${Number(s.gapScore)}%</div>
-            <div class="print-toc-title">${escapeHtml(s.title)}</div>
-          </div>
-        `
-          )
-          .join('')}
-      </div>
-    </div>
-  `;
-
+  const coverHtml = renderFrontPageCoverHtml(stories, isShabbat);
   const storiesHtml = stories
     .map((s, idx) => renderSinglePrintStory(s, idx, stories.length))
     .join('');
 
   sheet.innerHTML = `
-    ${tocHtml}
+    ${coverHtml}
     <div class="print-stories-wrapper">${storiesHtml}</div>
-    <div class="print-edition-footer">
-      <span>מַרְאָה כְּפוּלָה — מהדורת דפוס מלאה לשולחן השבת · מיזם חברתי עצמאי ללא מטרות רווח</span>
-      <span>לקריאה אינטראקטיבית וקישורים לכתבות המקור: ${escapeHtml(window.location.origin)}</span>
-    </div>
   `;
+  calibratePrintStoryPageFits(sheet);
   return true;
 }
 
@@ -1056,10 +1207,17 @@ function renderArchiveNavigator() {
   const currentMeta = byDayMap.get(selectedEditionDay);
   const isLatest = !latestEditionDay || selectedEditionDay === latestEditionDay;
 
+  const isShabbatEdition = editionTypeState === 'shabbat' || storiesState.length > 3;
+  const countLabel = storiesState.length || (isShabbatEdition ? 6 : 3);
+
   if (indexKicker) {
-    indexKicker.textContent = isLatest
-      ? 'בחרו כתבה לקריאה מתוך 3 הכתבות המהותיות בגיליון היום:'
-      : `בחרו כתבה לקריאה מתוך 3 הכתבות בגיליון ${currentMeta ? currentMeta.dateLabel : selectedEditionDay}:`;
+    if (isShabbatEdition) {
+      indexKicker.textContent = `מהדורת שבת · בחרו כתבה מתוך ${countLabel} כתבות השבוע הבולטות והמקטבות ביותר:`;
+    } else if (isLatest) {
+      indexKicker.textContent = `בחרו כתבה לקריאה מתוך ${countLabel} הכתבות המהותיות בגיליון היום:`;
+    } else {
+      indexKicker.textContent = `בחרו כתבה לקריאה מתוך ${countLabel} הכתבות בגיליון ${currentMeta ? currentMeta.dateLabel : selectedEditionDay}:`;
+    }
   }
 
   // Available days are sorted newest-first: older day has higher index, newer day has lower index
@@ -1138,6 +1296,7 @@ function renderArchiveNavigator() {
     const isSelected = cursor === selectedEditionDay;
 
     if (inWindow && dayInfo) {
+      const isShabbatDay = dayInfo.editionType === 'shabbat' || dayInfo.count > 3;
       cellsHtml.push(`
         <button
           type="button"
@@ -1149,7 +1308,7 @@ function renderArchiveNavigator() {
             <span>${dayNum}</span>
             ${showMonth ? `<span class="calendar-month-tag">${monthShort}</span>` : ''}
           </span>
-          <span class="calendar-edition-badge">● ${dayInfo.count} כתבות</span>
+          <span class="calendar-edition-badge">${isShabbatDay ? `✦ שבת · ${dayInfo.count}` : `● ${dayInfo.count} כתבות`}</span>
         </button>
       `);
     } else {
@@ -1179,7 +1338,7 @@ function renderArchiveNavigator() {
               class="quick-edition-btn ${d.day === selectedEditionDay ? 'is-selected' : ''}"
               data-pick-day="${escapeHtml(d.day)}"
             >
-              ${escapeHtml(d.dateLabel)} (${d.count} כתבות)
+              ${escapeHtml(d.dateLabel)} (${d.editionType === 'shabbat' || d.count > 3 ? `מהדורת שבת · ${d.count} כתבות` : `${d.count} כתבות`})
             </button>
           `
           )
@@ -1196,7 +1355,8 @@ function renderStories() {
   const counterEl = document.getElementById('active-story-counter');
   if (!container || !jumpContainer) return;
 
-  const visibleStories = storiesState.slice(0, 3);
+  const maxVisible = editionTypeState === 'shabbat' || storiesState.length > 3 ? 6 : 3;
+  const visibleStories = storiesState.slice(0, maxVisible);
   if (!visibleStories.length) {
     container.innerHTML = `<div class="loading-notice">לא פורסמו כתבות בתאריך זה. בחרו גיליון מסומן מתוך יומן הגיליונות למעלה.</div>`;
     jumpContainer.innerHTML = '';
@@ -1545,6 +1705,8 @@ async function loadPublicStories(explicitDay) {
     editionTitleState = data.editionTitle || '';
     editionHebrewDayState = data.editionHebrewDay || '';
     storiesState = data.stories || [];
+    editionTypeState =
+      data.editionType || (storiesState.length > 3 || storiesState[0]?.editionType === 'shabbat' ? 'shabbat' : 'daily');
     if (storyParam && storiesState.some((s) => s.id === storyParam)) {
       selectedStoryId = storyParam;
     } else if (storiesState.length > 0 && !storiesState.some((s) => s.id === selectedStoryId)) {
@@ -2053,11 +2215,13 @@ onAuthStateChanged(auth, (user) => {
       const allDocs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
       const activeDay = selectedEditionDay || latestEditionDay;
       if (!activeDay) return;
-      const matching = allDocs
+      const matchingRaw = allDocs
         .filter((s) => s.editionDay === activeDay)
-        .sort((a, b) => (a.order || 99) - (b.order || 99) || (b.createdAt || 0) - (a.createdAt || 0))
-        .slice(0, 3);
+        .sort((a, b) => (a.order || 99) - (b.order || 99) || (b.createdAt || 0) - (a.createdAt || 0));
+      const isShab = matchingRaw[0]?.editionType === 'shabbat' || matchingRaw.length > 3;
+      const matching = matchingRaw.slice(0, isShab ? 6 : 3);
       if (matching.length > 0) {
+        editionTypeState = isShab ? 'shabbat' : 'daily';
         storiesState = matching;
         renderStories();
       }

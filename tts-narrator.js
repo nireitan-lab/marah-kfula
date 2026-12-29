@@ -756,9 +756,67 @@ async function streamOrServeStoryAudio(story, extraKeys, req, res) {
   }
 }
 
+function getPrebuiltDiskPath(storyId) {
+  const safeId = String(storyId || 'story').replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 90);
+  return path.join(CACHE_DIR, `prebuilt_${safeId}.mp3`);
+}
+
+function tryApplyFfmpegWarmBassEq(rawMp3Buffer) {
+  const { spawnSync } = require('child_process');
+  const tmpIn = path.join(CACHE_DIR, `eq_in_${process.pid}_${Date.now()}.mp3`);
+  const tmpOut = path.join(CACHE_DIR, `eq_out_${process.pid}_${Date.now()}.mp3`);
+  try {
+    fs.writeFileSync(tmpIn, rawMp3Buffer);
+    const res = spawnSync(
+      'ffmpeg',
+      [
+        '-y',
+        '-loglevel',
+        'error',
+        '-i',
+        tmpIn,
+        '-af',
+        'equalizer=f=115:width_type=o:width=1.4:g=3.1,equalizer=f=3200:width_type=o:width=1.2:g=1.2',
+        '-ac',
+        '1',
+        '-ar',
+        '24000',
+        '-c:a',
+        'libmp3lame',
+        '-b:a',
+        '32k',
+        tmpOut
+      ],
+      { timeout: 30000 }
+    );
+    if (res.status === 0 && fs.existsSync(tmpOut) && fs.statSync(tmpOut).size > 1000) {
+      return fs.readFileSync(tmpOut);
+    }
+  } catch (_) {
+    // ffmpeg not installed (e.g. inside minimal Cloud Run nodejs24 image) — return clean 48kbps raw MP3
+  } finally {
+    try {
+      if (fs.existsSync(tmpIn)) fs.unlinkSync(tmpIn);
+    } catch (_) {}
+    try {
+      if (fs.existsSync(tmpOut)) fs.unlinkSync(tmpOut);
+    } catch (_) {}
+  }
+  return rawMp3Buffer;
+}
+
+async function synthesizeMasteredStoryMp3Buffer(story) {
+  const filePath = await getOrSynthesizeStoryAudioFile(story, []);
+  const rawBuf = fs.readFileSync(filePath);
+  return tryApplyFfmpegWarmBassEq(rawBuf);
+}
+
 module.exports = {
+  CACHE_DIR,
   generateSecMsGecV2,
   buildStoryNarrationChunks,
+  getPrebuiltDiskPath,
   getOrSynthesizeStoryAudioFile,
+  synthesizeMasteredStoryMp3Buffer,
   streamOrServeStoryAudio
 };

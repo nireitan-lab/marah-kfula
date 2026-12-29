@@ -1,17 +1,22 @@
 #!/usr/bin/env node
 /**
- * Nightly Edition Generator for "מראה כפולה" (Marah Kfula)
- * Runs free every evening via GitHub Actions:
- * 1. Scans 10 live Israeli RSS feeds (Right, Center-Left, Haredi, Arab-Israeli).
- * 2. Selects the 3 most substantive cross-camp news clusters of the day.
- * 3. Synthesizes each story (agreed dry facts, reality gap breakdown, Avi, Roee,
- *    Yehuda, Rami, common ground, and Shabbat-table question) via Gemini 2.5 Flash
- *    grounded strictly on the real article URLs & headlines (with deterministic RSS fallback).
- * 4. Authenticates via GitHub Actions OIDC JWT (zero static GCP keys or Cloud Run secrets)
- *    and publishes the 3-story edition to Cloud Run -> Firestore (with 30-day cleanup).
+ * Automated Edition & Audio Generator for "מראה כפולה" (Marah Kfula)
+ *
+ * Schedule:
+ * - Sunday–Thursday evening ("יומון", 3 stories):
+ *   * Monday–Thursday (`daily`): 3 most substantive cross-camp stories of the last 24h.
+ *   * Sunday (`sunday`): 3 most substantive cross-camp stories since Thursday evening (3d lookback).
+ * - Friday 14:50 Israel Time ("מהדורת שבת", 6 stories, `shabbat`):
+ *   * 6 weekly highlight stories since the previous Shabbat edition (combining the week's published
+ *     editions + a 7-day RSS scan), revisiting major weekly stories with updated follow-up
+ *     developments or surfacing new weekly highlights.
+ * - Pre-generates mastered Hebrew narration MP3 files (he-IL-AvriNeural + warm bass EQ) for every
+ *   published story and uploads them directly to Firestore so "שמיעת הכתבה" plays instantaneously.
  */
 
+const fs = require('fs');
 const { scanAndClusterIsraeliFeeds } = require('../rss-scanner');
+const { synthesizeMasteredStoryMp3Buffer } = require('../tts-narrator');
 
 const DEFAULT_APP_URL = 'https://marah-kfula-40954878823.europe-west2.run.app';
 const OIDC_AUDIENCE = 'marah-kfula-daily-cron';
@@ -27,6 +32,19 @@ function getIsraelDayISO(date = new Date()) {
   const m = parts.find((p) => p.type === 'month')?.value || '01';
   const d = parts.find((p) => p.type === 'day')?.value || '01';
   return `${y}-${m}-${d}`;
+}
+
+function getDayOfWeekFromIso(dayIso) {
+  const [y, m, d] = dayIso.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d, 12, 0, 0)).getUTCDay(); // 0=Sun .. 5=Fri, 6=Sat
+}
+
+function daysBetweenIso(earlierIso, laterIso) {
+  const [y1, m1, d1] = earlierIso.split('-').map(Number);
+  const [y2, m2, d2] = laterIso.split('-').map(Number);
+  const t1 = Date.UTC(y1, m1 - 1, d1, 12, 0, 0);
+  const t2 = Date.UTC(y2, m2 - 1, d2, 12, 0, 0);
+  return Math.round((t2 - t1) / (24 * 3600 * 1000));
 }
 
 function formatHebrewDisplayDate(dayIso) {
@@ -64,7 +82,7 @@ function formatHebrewYearGematria(yearNum) {
   return thousands > 0 ? `${ONES[thousands] || ''}׳${bodyFormatted}` : bodyFormatted;
 }
 
-function formatHebrewJewishDateline(dayIso) {
+function formatHebrewJewishDateline(dayIso, editionType = 'daily') {
   const [y, m, d] = dayIso.split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
   const parts = new Intl.DateTimeFormat('he-IL-u-ca-hebrew', {
@@ -80,7 +98,20 @@ function formatHebrewJewishDateline(dayIso) {
   const yearNum = Number(parts.find((p) => p.type === 'year')?.value || 0);
   const dayHeb = HEB_DAYS_GEMATRIA[dayNum] || String(dayNum);
   const yearHeb = yearNum >= 5000 ? formatHebrewYearGematria(yearNum) : String(yearNum);
-  return `גיליון יומי · ${weekday}, ${dayHeb} ב${month.replace(/^ב/, '')} ${yearHeb}`;
+  const prefix = editionType === 'shabbat' ? 'מהדורת שבת' : 'גיליון יומי';
+  return `${prefix} · ${weekday}, ${dayHeb} ב${month.replace(/^ב/, '')} ${yearHeb}`;
+}
+
+function parseCliMode() {
+  if (process.argv.includes('--audio-only')) return 'audio-only';
+  const arg = process.argv.find((a) => a.startsWith('--mode='));
+  const raw = (arg ? arg.slice('--mode='.length) : process.env.EDITION_MODE || 'auto')
+    .trim()
+    .toLowerCase();
+  if (['auto', 'daily', 'sunday', 'shabbat', 'audio-only'].includes(raw)) {
+    return raw;
+  }
+  return 'auto';
 }
 
 function mapArticlesToQuotes(articles, fallbackTag) {
@@ -93,9 +124,16 @@ function mapArticlesToQuotes(articles, fallbackTag) {
   }));
 }
 
-function buildFallbackStoriesFromClusters(clusters, editionDay) {
-  const displayDate = `מהדורת הערב · ${formatHebrewDisplayDate(editionDay)}`;
-  return clusters.slice(0, 3).map((c) => {
+function buildFallbackStoriesFromClusters(clusters, editionDay, resolvedMode = 'daily') {
+  const targetCount = resolvedMode === 'shabbat' ? 6 : 3;
+  const displayDate =
+    resolvedMode === 'shabbat'
+      ? `מהדורת שבת · סיכום השבוע · ${formatHebrewDisplayDate(editionDay)}`
+      : resolvedMode === 'sunday'
+      ? `מהדורת יום ראשון · מיום חמישי בערב · ${formatHebrewDisplayDate(editionDay)}`
+      : `מהדורת הערב · ${formatHebrewDisplayDate(editionDay)}`;
+
+  return clusters.slice(0, targetCount).map((c) => {
     const rightQuotes = mapArticlesToQuotes(c.rightArticles, 'סיקור ימין');
     const leftQuotes = mapArticlesToQuotes(c.leftArticles, 'סיקור מרכז-שמאל');
     const harediQuotes = mapArticlesToQuotes(
@@ -103,14 +141,14 @@ function buildFallbackStoriesFromClusters(clusters, editionDay) {
       'עיתונות חרדית'
     );
     const arabQuotes = mapArticlesToQuotes(
-      c.arabArticles && c.arabArticles.length ? c.arabArticles : c.leftArticles.slice(0, 1),
+      c.arabArticles && c.arabArticles.length ? c.arabArticles : [],
       'החברה הערבית'
     );
     const gapScore = c.estimatedGap || 76;
 
     return {
       editionDate: displayDate,
-      category: 'חדשות היום',
+      category: resolvedMode === 'shabbat' ? 'מוסף השבת' : 'חדשות היום',
       title: c.topicTitle,
       gapScore,
       gapLabel: gapScore >= 85 ? 'פער גבוה מאוד' : 'פער גבוה',
@@ -132,7 +170,7 @@ function buildFallbackStoriesFromClusters(clusters, editionDay) {
         }
       ],
       agreedFacts: [
-        `האירוע סוקר במקביל ב-${rightQuotes.length} מערכות מימין וב-${leftQuotes.length} מערכות ממרכז-שמאל במהלך היממה האחרונה.`,
+        `האירוע סוקר במקביל ב-${rightQuotes.length} מערכות מימין וב-${leftQuotes.length} מערכות ממרכז-שמאל.`,
         ...rightQuotes.slice(0, 1).map((q) => `בדיווחי ${q.outlet} הודגש: ״${q.headline}״.`),
         ...leftQuotes.slice(0, 1).map((q) => `בדיווחי ${q.outlet} הודגש: ״${q.headline}״.`)
       ],
@@ -159,8 +197,11 @@ function buildFallbackStoriesFromClusters(clusters, editionDay) {
         quotes: harediQuotes
       },
       arabFeed: {
-        outletsSummary: arabQuotes.map((q) => q.outlet).join(', ') || 'מכאן, החברה הערבית',
-        summary: arabQuotes.map((q) => `${q.outlet}: ״${q.headline}״`).join(' · '),
+        outletsSummary: arabQuotes.map((q) => q.outlet).join(', ') || 'שיח החברה הערבית',
+        summary:
+          arabQuotes.length > 0
+            ? arabQuotes.map((q) => `${q.outlet}: ״${q.headline}״`).join(' · ')
+            : 'בחברה הערבית בוחנים את השלכות האירוע על חיי היומיום, הביטחון האישי ומעמד האזרחים הערבים.',
         blindspot: 'הוויכוח הפנים-מפלגתי בין גושי הימין והמרכז נתפס לעיתים כמנותק ממצוקות היומיום בחברה הערבית.',
         pain: 'ההשפעה המעשית על הביטחון האישי, התקציבים האזרחיים ומעמד האזרחים הערבים בישראל.',
         quotes: arabQuotes
@@ -295,8 +336,6 @@ function sanitizeStoriesDeterministically(stories) {
   return cleanedStories;
 }
 
-const fs = require('fs');
-
 async function resolveRankedGeminiModels(apiKey) {
   const preferredModels = [
     process.env.GEMINI_MODEL,
@@ -393,43 +432,58 @@ async function callGeminiJsonWithFallback(prompt, candidateModels, apiKey, tempe
   throw lastErr || new Error('No compatible Gemini model succeeded');
 }
 
-async function synthesizeWithGemini(
-  topClusters,
-  arabArticles,
-  worldArticles,
-  editionDay,
-  candidateModels,
-  apiKey
-) {
-  const displayDate = `מהדורת סוף היום · ${formatHebrewDisplayDate(editionDay)}`;
-  const prompt = `אתה העורך הראשי של "מראה כפולה" — יומון ישראלי עצמאי ומאוזן בסגנון עיתון דפוס קלאסי המגשר בין המחנות בישראל.
-לפניך 3 אשכולות החדשות המהותיים ביותר של היום (${editionDay}) מכלי התקשורת בישראל, לצד מאגר הכתבות מהיום בתקשורת הערבית-ישראלית בערבית ובעברית (arabArticles) ורשימת הכתבות על ישראל שפורסמו היום בעיתונות האירופית והבינלאומית (worldArticles).
-
-כללים מחייבים:
+function buildSharedStorySchemaRules(displayDate) {
+  return `כללים מחייבים:
 1. כתוב בעברית עיתונאית תקנית, מדויקת ורהוטה ללא שגיאות כתיב, ללא אותיות באנגלית בתוך מילים בעברית, ללא סלנג, ללא אימוג'ים וללא זלזול באף צד.
 2. בכל מערך quotes חובה להשתמש אך ורק בכתובות URL, שמות ערוצים וכותרות אמיתיים מתוך הנתונים שסופקו לך — אל תמציא קישורים לעולם.
-3. עבור כל אחד מ-3 האשכולות הפק אובייקט כתבה מלא הכולל:
+3. עבור כל כתבה הפק אובייקט כתבה מלא הכולל:
    - editionDate ("${displayDate}"), category, title (כותרת ראשית ניטרלית ועניינית), gapScore (מספר 50-96), gapLabel ("פער גבוה מאוד" או "פער גבוה")
    - gapFactors: בדיוק 3 גורמים המסבירים את אחוז הפער (title, score, detail) — שים לב: כל score הוא אחוז עצמאי בסולם 45 עד 98 (לא שלושה מספרים קטנים שמסתכמים ל-gapScore).
-   - agreedFacts: מערך של 3-4 עובדות יבשות ומוסכמות ללא פרשנות
+   - agreedFacts: מערך של 4 עובדות יבשות ומוסכמות ללא פרשנות
    - disputedFacts: מה באמת שנוי במחלוקת עובדתית
    - rightFeed (הפיד של אבי - ימין, לשון זכר): { outletsSummary, summary, blindspot, pain, quotes }
    - leftFeed (הפיד של נועה - מרכז-שמאל, לשון נקבה): { outletsSummary, summary, blindspot, pain, quotes }
    - harediFeed (הפיד של חני - הזווית החרדית, לשון נקבה): { outletsSummary, summary, blindspot, pain, quotes }
-   - arabFeed (הפיד של ראמי - הזווית הערבית-ישראלית, לשון זכר): { outletsSummary, summary, blindspot, pain, quotes } — **שים לב לציטוטים של ראמי**: בדוק הן את arabArticles בתוך האשכול והן את המאגר הכללי arabArticles למטה (שכולל כתבות בערבית ובעברית מאתרים כמו ערב 48 / عرب 48, פאנט / بانيت, מכאן / مكان, בוקרא / بكرا, אל-ערב / العرب, שיחה מקומית). אם יש שם כתבה או כתבות שעוסקות בנושא האשכול (או קשורות אליו ישירות), חובה לשבץ אותן ב-arabFeed.quotes עם ה-URL המקורי, לתרגם לעברית תקנית ומדויקת את headline ואת quote, ולכתוב את שם כלי התקשורת בעברית ב-outlet (למשל "ערב 48", "פאנט", "מכאן", "בוקרא", "אל-ערב", "שיחה מקומית"). ב-outletsSummary כתוב תמיד רשימה קצרה של שמות מקורות בלבד (למשל "ערב 48, פאנט, מכאן" או "שיח החברה הערבית ודיווחי חדשות כלליים") — לעולם אל תכתוב משפט התנצלות ארוך בתוך outletsSummary. אם הנושא כלל לא הופיע ב-arabArticles, החזר quotes: [].
-   - worldFeed (הפיד של קלרה מפריז - מבט מאירופה, לשון נקבה): **תנאי מחייב** — בדוק אם הנושא של האשכול סוקר בפועל בתוך worldArticles. אם כן, הפק אובייקט worldFeed הכולל את הזווית האירופית מבחוץ (outletsSummary, summary, blindspot, pain) ומערך quotes המתורגמים לעברית מתוך הכתבות המתאימות ב-worldArticles (תוך ציון אופי העיתון ב-stanceTag, למשל שידור ציבורי צרפתי / שמאל ליברלי אירופי / מרכז-ימין כלכלי). **אם האירוע פנים-ישראלי ולא הופיע ב-worldArticles — החזר worldFeed: null כדי שהכפתור של קלרה לא יוצג בכתבה זו.**
+   - arabFeed (הפיד של ראמי - הזווית הערבית-ישראלית, לשון זכר): { outletsSummary, summary, blindspot, pain, quotes } — **שים לב לציטוטים של ראמי**: בדוק הן את arabArticles באשכולות והן את המאגר הכללי arabArticles למטה (שכולל כתבות בערבית ובעברית מאתרים כמו ערב 48 / عرب 48, פאנט / بانيت, מכאן / مكان, בוקרא / بكرا, אל-ערב / العرب, שיחה מקומית). אם יש שם כתבה או כתבות שעוסקות בנושא (או קשורות אליו ישירות), חובה לשבץ אותן ב-arabFeed.quotes עם ה-URL המקורי, לתרגם לעברית תקנית ומדויקת את headline ואת quote, ולכתוב את שם כלי התקשורת בעברית ב-outlet (למשל "ערב 48", "פאנט", "מכאן", "בוקרא", "אל-ערב", "שיחה מקומית"). ב-outletsSummary כתוב תמיד רשימה קצרה של שמות מקורות בלבד — לעולם אל תכתוב משפט התנצלות ארוך בתוך outletsSummary. אם הנושא כלל לא הופיע ב-arabArticles, החזר quotes: [].
+   - worldFeed (הפיד של קלרה מפריז - מבט מאירופה, לשון נקבה): **תנאי מחייב** — בדוק אם הנושא סוקר בפועל בתוך worldArticles (או בציטוטי החוץ המאומתים מהשבוע). אם כן, הפק אובייקט worldFeed הכולל את הזווית האירופית מבחוץ (outletsSummary, summary, blindspot, pain) ומערך quotes המתורגמים לעברית מתוך הכתבות המתאימות. **אם האירוע פנים-ישראלי ולא הופיע בסיקור הבינלאומי — החזר worldFeed: null כדי שהכפתור של קלרה לא יוצג בכתבה זו.**
    - בכל מערך quotes, כל פריט חייב להיות בדיוק במבנה: { "outlet": "שם כלי התקשורת", "stanceTag": "תגית קצרה על זווית המסגור", "headline": "כותרת הידיעה בעברית", "quote": "מובאה קצרה ונקייה בעברית מהתקציר ללא קודי HTML", "url": "כתובת ה-URL המקורית מהנתונים" }
    - commonGround: פסקה מאזנת המחברת את התמונות מתוך שאיפה לברור את האמת ביחד ("סביב שולחן השבת")
-   - shabbatQuestion: שאלה אחת חדה, מעשית והוגנת לשולחן השבת שעוזרת לכולם לחשוב מה הדבר הנכון לעשות במקום להאשים.
+   - shabbatQuestion: שאלה אחת חדה, מעשית והוגנת לשולחן השבת שעוזרת לכולם לחשוב מה הדבר הנכון לעשות במקום להאשים.`;
+}
 
-נתוני 3 האשכולות החיים מישראל:
+async function synthesizeDailyOrSundayWithGemini(
+  topClusters,
+  arabArticles,
+  worldArticles,
+  editionDay,
+  resolvedMode,
+  candidateModels,
+  apiKey
+) {
+  const displayDate =
+    resolvedMode === 'sunday'
+      ? `מהדורת יום ראשון · מיום חמישי בערב · ${formatHebrewDisplayDate(editionDay)}`
+      : `מהדורת סוף היום · ${formatHebrewDisplayDate(editionDay)}`;
+
+  const scopeIntro =
+    resolvedMode === 'sunday'
+      ? `זוהי מהדורת יום ראשון (${editionDay}), המכסה את 3 האירועים המהותיים והמקטבים ביותר שקרו מאז יום חמישי בערב (כולל יום שישי, השבת, מוצאי שבת והיום), תוך שילוב ההתפתחויות העדכניות ביותר.`
+      : `לפניך 3 אשכולות החדשות המהותיים ביותר של היום (${editionDay}) מכלי התקשורת בישראל.`;
+
+  const prompt = `אתה העורך הראשי של "מראה כפולה" — יומון ישראלי עצמאי ומאוזן בסגנון עיתון דפוס קלאסי המגשר בין המחנות בישראל.
+${scopeIntro}
+בחר או סנתז את 3 הכתבות המהותיות ביותר מתוך האשכולות שלהלן.
+
+${buildSharedStorySchemaRules(displayDate)}
+
+נתוני האשכולות החיים מישראל:
 ${JSON.stringify(topClusters, null, 2)}
 
-כתבות היום מהתקשורת הערבית-ישראלית בערבית ובעברית (arabArticles — להתאמה ותרגום עבור הפיד של ראמי):
-${JSON.stringify((arabArticles || []).slice(0, 25), null, 2)}
+מאגר כתבות מהתקשורת הערבית-ישראלית בערבית ובעברית (arabArticles — להתאמה ותרגום עבור הפיד של ראמי):
+${JSON.stringify((arabArticles || []).slice(0, 28), null, 2)}
 
-כתבות היום מהעיתונות האירופית על ישראל (worldArticles — להתאמה ותרגום עבור הפיד של קלרה):
-${JSON.stringify((worldArticles || []).slice(0, 15), null, 2)}
+מאגר כתבות מהעיתונות האירופית על ישראל (worldArticles — להתאמה ותרגום עבור הפיד של קלרה):
+${JSON.stringify((worldArticles || []).slice(0, 16), null, 2)}
 
 החזר JSON תקין בלבד במבנה: { "stories": [ ...3 כתבות... ] }`;
 
@@ -437,7 +491,127 @@ ${JSON.stringify((worldArticles || []).slice(0, 15), null, 2)}
   if (!parsed || !Array.isArray(parsed.stories) || parsed.stories.length === 0) {
     throw new Error(`Gemini model ${modelId} response did not include valid stories array`);
   }
-  console.log(`[Marah Kfula] Pass 1 (Editorial Synthesis) completed with model: ${modelId}`);
+  console.log(`[Marah Kfula] Pass 1 (${resolvedMode} synthesis) completed with model: ${modelId}`);
+  return { stories: parsed.stories.slice(0, 3), modelId };
+}
+
+async function fetchPastWeekPublishedStories(appUrl, editionDay) {
+  const digest = [];
+  try {
+    const indexRes = await fetch(`${appUrl}/api/stories`, {
+      headers: { Accept: 'application/json' }
+    });
+    if (!indexRes.ok) return [];
+    const indexData = await indexRes.json();
+    const editionDays = Array.isArray(indexData.availableDays)
+      ? indexData.availableDays
+      : Array.isArray(indexData.editionDays)
+      ? indexData.editionDays
+      : [];
+
+    // Select days strictly after the previous Shabbat edition (1 to 6 days prior, or 7 days prior if daily)
+    const eligibleDays = editionDays
+      .filter((entry) => {
+        const d = entry?.day;
+        if (!d || d >= editionDay) return false;
+        const diff = daysBetweenIso(d, editionDay);
+        if (diff < 1 || diff > 7) return false;
+        if (diff === 7 && entry.editionType === 'shabbat') return false;
+        return true;
+      })
+      .map((entry) => entry.day)
+      .sort();
+
+    for (const day of eligibleDays) {
+      try {
+        const dayRes = await fetch(`${appUrl}/api/stories?day=${encodeURIComponent(day)}`, {
+          headers: { Accept: 'application/json' }
+        });
+        if (!dayRes.ok) continue;
+        const dayJson = await dayRes.json();
+        for (const s of dayJson.stories || []) {
+          const collectQuotes = (feed) =>
+            Array.isArray(feed?.quotes)
+              ? feed.quotes.slice(0, 2).map((q) => ({
+                  outlet: q.outlet,
+                  stanceTag: q.stanceTag,
+                  headline: q.headline,
+                  quote: q.quote,
+                  url: q.url
+                }))
+              : [];
+
+          digest.push({
+            editionDay: day,
+            title: s.title,
+            category: s.category,
+            gapScore: s.gapScore,
+            agreedFacts: (s.agreedFacts || []).slice(0, 4),
+            disputedFacts: s.disputedFacts,
+            verifiedQuotes: {
+              right: collectQuotes(s.rightFeed),
+              left: collectQuotes(s.leftFeed),
+              haredi: collectQuotes(s.harediFeed),
+              arab: collectQuotes(s.arabFeed),
+              world: collectQuotes(s.worldFeed)
+            }
+          });
+        }
+      } catch (_) {}
+    }
+  } catch (err) {
+    console.warn('[Marah Kfula] Could not fetch past week editions digest:', err.message);
+  }
+  return digest;
+}
+
+async function synthesizeShabbatBatchWithGemini({
+  batchNumber,
+  excludedTitles,
+  weeklyClusters,
+  pastWeekDigest,
+  arabArticles,
+  worldArticles,
+  editionDay,
+  candidateModels,
+  apiKey
+}) {
+  const displayDate = `מהדורת שבת · סיכום השבוע · ${formatHebrewDisplayDate(editionDay)}`;
+  const exclusionRule =
+    excludedTitles.length > 0
+      ? `\nחשוב מאוד — מניעת כפילות עם חלק א׳ של מהדורת השבת:\nהנושאים הבאים כבר נבחרו ונכתבו בכתבות 1–3 של המהדורה. **אסור לחזור עליהם או לבחור נושא חופף להם** — בחר 3 פרשות שבועיות מהותיות ומקטבות **אחרות** מתוך אירועי השבוע:\n${excludedTitles
+          .map((t, idx) => `- כתבה ${idx + 1} שכבר נכתבה (אסור לחזור עליה): "${t}"`)
+          .join('\n')}\n`
+      : `\nבחר את 3 הפרשות המרכזיות, החשובות והמקטבות ביותר של השבוע כולו (כתבות 1–3 הפותחות את מהדורת השבת).\n`;
+
+  const prompt = `אתה העורך הראשי של "מראה כפולה" — והיום יום שישי (${editionDay}), מועד סגירת **מהדורת השבת המורחבת (6 כתבות השבוע)**.
+מהדורת השבת מסכמת את אירועי השיא של כל השבוע האחרון (מאז מהדורת השבת הקודמת) מבחינת חשיבות ציבורית וקיטוב בין המחנות בישראל.
+- הכתבות במהדורת השבת יכולות להעמיק ולסכם נושאים מרכזיים שהופיעו ביומונים במהלך השבוע או להביא נושאים מהותיים חדשים מהשבוע.
+- הכתבות יכולות להתייחס לאירועים שקרו מוקדם יותר השבוע (למשל הפגנות במוצאי שבת, דיונים בתחילת השבוע וכדומה), אך **חייבות להיות מעודכנות בכל התפתחויות ההמשך** שקרו מאז ועד יום שישי (כגון תגובות, החלטות המשך, כתבות מעקב או עימותים נוספים סביב אותו אירוע).
+${exclusionRule}
+${buildSharedStorySchemaRules(displayDate)}
+
+אשכולות החדשות של השבוע האחרון מסריקת העיתונות החיה (7 ימים אחרונים):
+${JSON.stringify(weeklyClusters.slice(0, 16), null, 2)}
+
+ארכיון כתבות היומונים שפורסמו השבוע ב"מראה כפולה" (כולל עובדות וציטוטים מאומתים עם URL אמיתיים מהשבוע — ניתן לשלב ולעדכן אותם עם ההתפתחויות החדשות מאשכולות השבוע):
+${JSON.stringify(pastWeekDigest.slice(0, 15), null, 2)}
+
+מאגר כתבות השבוע מהתקשורת הערבית-ישראלית (arabArticles — להתאמה ותרגום עבור הפיד של ראמי):
+${JSON.stringify((arabArticles || []).slice(0, 36), null, 2)}
+
+מאגר כתבות השבוע מהעיתונות האירופית על ישראל (worldArticles — להתאמה ותרגום עבור הפיד של קלרה):
+${JSON.stringify((worldArticles || []).slice(0, 22), null, 2)}
+
+החזר JSON תקין בלבד במבנה: { "stories": [ ...בדיוק 3 כתבות לחלק ${batchNumber} של מהדורת השבת... ] }`;
+
+  const { parsed, modelId } = await callGeminiJsonWithFallback(prompt, candidateModels, apiKey, 0.25);
+  if (!parsed || !Array.isArray(parsed.stories) || parsed.stories.length === 0) {
+    throw new Error(`Gemini Shabbat batch ${batchNumber} did not return valid stories array`);
+  }
+  console.log(
+    `[Marah Kfula] Shabbat Batch ${batchNumber}/2 (${parsed.stories.length} stories) synthesized with model: ${modelId}`
+  );
   return { stories: parsed.stories.slice(0, 3), modelId };
 }
 
@@ -461,19 +635,20 @@ async function proofreadStoriesWithGemini(rawStories, candidateModels, apiKey) {
     }
   }
 
-  const proofPrompt = `אתה עורך הלשון והמגיה הראשי של עיתון הדפוס היומי "מראה כפולה".
-תפקידך הבלעדי הוא לבצע הגהה קפדנית ועריכת לשון על גיליון הערב (3 כתבות בפורמט JSON) לפני ירידה לדפוס.
+  const count = tokenizedStories.length;
+  const proofPrompt = `אתה עורך הלשון והמגיה הראשי של עיתון הדפוס "מראה כפולה".
+תפקידך הבלעדי הוא לבצע הגהה קפדנית ועריכת לשון על ${count} כתבות הגיליון (בפורמט JSON) לפני ירידה לדפוס.
 
 בצע בדיקה מילה-במילה על כל הטקסטים בכל השדות ותקן כל פגם:
 1. אותיות זרות ושגיאות הקלדה: אתר ותקן מיד כל אות באנגלית או תו זר שהשתרבבו בטעות לתוך מילה בעברית (לדוגמה: "לwא" -> "ללא" או "לא" לפי ההקשר), קודי HTML כמו "&nbsp;", או רווחים/מרכאות שבורים. (שמות לגיטימיים באנגלית כמו Ynet, JDN, France 24 או מזהי __URL_N__ יש להשאיר כפי שהם).
-2. שגיאות כתיב ומילים משובשות: תקן מילים לא קיימות או הטיות שגויות (למשל "להסכימים" -> "להסכים"), ומילים חסרות פשר שנבחרו בטעות בהקשר המשפט (למשל "בבצורת הגנה עצמית" -> "בהגנה עצמית", "שני ערכים יסוד" -> "שני ערכי יסוד").
-3. דקדוק, מין ומספר: תקן שגיאות התאמת מין ומספר בעברית (למשל "כוחו של מנהיגות חזקה" -> "כוחה של מנהיגות חזקה") וכפילויות מסורבלות (למשל "מדווחים בדיווחים ענייניים" -> "מדווחים באופן ענייני"). ודא התאמת מין הדמויות (אבי וראמי בלשון זכר; נועה, חני וקלרה בלשון נקבה).
+2. שגיאות כתיב ומילים משובשות: תקן מילים לא קיימות או הטיות שגויות, ומילים חסרות פשר שנבחרו בטעות בהקשר המשפט.
+3. דקדוק, מין ומספר: תקן שגיאות התאמת מין ומספר בעברית וכפילויות מסורבלות. ודא התאמת מין הדמויות (אבי וראמי בלשון זכר; נועה, חני וקלרה בלשון נקבה).
 4. שמירה מוחלטת על המבנה והעובדות: אל תשנה את מבנה ה-JSON, אל תמחק שדות או ציטוטים, אל תשנה אף מזהה __URL_N__, ואל תטה את האיזון העיתונאי. ודא שכל score בתוך gapFactors הוא מספר בין 45 ל-98.
 
 הגיליון להגהה:
 ${JSON.stringify({ stories: tokenizedStories }, null, 2)}
 
-החזר JSON תקין בלבד באותו מבנה בדיוק: { "stories": [ ...3 הכתבות לאחר הגהה קפדנית... ] }`;
+החזר JSON תקין בלבד באותו מבנה בדיוק: { "stories": [ ...${count} הכתבות לאחר הגהה קפדנית... ] }`;
 
   const { parsed, modelId } = await callGeminiJsonWithFallback(
     proofPrompt,
@@ -537,16 +712,116 @@ async function acquirePublishBearerToken() {
   return oidcJson.value;
 }
 
-function writeGithubStepSummary(editionDay, writerModel, proofreaderModel, stories, dryRun) {
+async function synthesizeAndUploadPrebuiltAudio({
+  appUrl,
+  bearerToken,
+  editionDay,
+  storyIds,
+  stories,
+  dryRun = false
+}) {
+  let uploadedCount = 0;
+  for (let i = 0; i < stories.length; i += 1) {
+    const story = stories[i];
+    const storyId = storyIds[i] || story.id || `edition_${editionDay}_${i + 1}`;
+    const storyWithId = { ...story, id: storyId };
+    let mp3Buf = null;
+
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      try {
+        console.log(
+          `[Marah Kfula Audio] Synthesizing pre-built narration MP3 for ${storyId} (${i + 1}/${stories.length}, attempt ${attempt})...`
+        );
+        mp3Buf = await synthesizeMasteredStoryMp3Buffer(storyWithId);
+        break;
+      } catch (ttsErr) {
+        console.warn(
+          `[Marah Kfula Audio] Attempt ${attempt} failed for ${storyId}: ${ttsErr.message}`
+        );
+        if (attempt < 2) {
+          await new Promise((r) => setTimeout(r, 2500));
+        }
+      }
+    }
+
+    if (!mp3Buf || mp3Buf.length < 1000) {
+      console.warn(`[Marah Kfula Audio] Skipping upload for ${storyId} (no valid MP3 buffer).`);
+      continue;
+    }
+
+    if (dryRun) {
+      console.log(
+        `[Marah Kfula Audio] Dry-run synthesized ${storyId}: ${(mp3Buf.length / 1024).toFixed(1)} KB MP3 ready.`
+      );
+      uploadedCount += 1;
+      continue;
+    }
+
+    try {
+      const freshToken = bearerToken || (await acquirePublishBearerToken());
+      const upRes = await fetch(`${appUrl}/api/cron/publish-story-audio`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${freshToken}`
+        },
+        body: JSON.stringify({
+          storyId,
+          editionDay: story.editionDay || editionDay,
+          audioBase64: mp3Buf.toString('base64')
+        })
+      });
+      const upBody = await upRes.json().catch(() => ({}));
+      if (!upRes.ok) {
+        console.warn(
+          `[Marah Kfula Audio] Upload warning for ${storyId} (${upRes.status}): ${
+            upBody.error || JSON.stringify(upBody)
+          }`
+        );
+      } else {
+        uploadedCount += 1;
+        console.log(
+          `[Marah Kfula Audio] Uploaded ready MP3 for ${storyId} (${(mp3Buf.length / 1024).toFixed(1)} KB).`
+        );
+      }
+    } catch (upErr) {
+      console.warn(`[Marah Kfula Audio] Upload request error for ${storyId}: ${upErr.message}`);
+    }
+
+    if (i < stories.length - 1) {
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+  }
+  return uploadedCount;
+}
+
+function writeGithubStepSummary(
+  editionDay,
+  editionType,
+  resolvedMode,
+  writerModel,
+  proofreaderModel,
+  stories,
+  audioCount,
+  dryRun
+) {
   const summaryPath = process.env.GITHUB_STEP_SUMMARY;
   if (!summaryPath) return;
+  const label =
+    editionType === 'shabbat'
+      ? 'מהדורת שבת (6 כתבות השבוע)'
+      : resolvedMode === 'sunday'
+      ? 'יומון יום ראשון (סיכום מחמישי בערב — 3 כתבות)'
+      : 'גיליון יומי (3 כתבות)';
   const lines = [
-    `## גיליון מראה כפולה — ${editionDay}${dryRun ? ' (Dry Run)' : ''}`,
+    `## ${label} — ${editionDay}${dryRun ? ' (Dry Run)' : ''}`,
     ``,
-    `| שלב | מודל בפועל |`,
+    `| שלב | פרטים |`,
     `| --- | --- |`,
+    `| **סוג מהדורה** | \`${editionType}\` (\`${resolvedMode}\`, ${stories.length} כתבות) |`,
     `| **כתיבה וסינתזה (Pass 1)** | \`${writerModel}\` |`,
     `| **הגהה ועריכת לשון (Pass 2)** | \`${proofreaderModel}\` |`,
+    `| **קובצי שמע מוכנים מראש (MP3)** | \`${audioCount}/${stories.length}\` |`,
     ``,
     `### כותרות הגיליון:`,
     ...stories.map((s, idx) => `${idx + 1}. **${s.title}** *(פער מציאות: ${s.gapScore}%)*`),
@@ -557,24 +832,89 @@ function writeGithubStepSummary(editionDay, writerModel, proofreaderModel, stori
   } catch (_) {}
 }
 
+async function runAudioOnlyBackfill(appUrl, editionDay, dryRun) {
+  console.log(`[Marah Kfula Audio] Running --audio-only backfill for edition ${editionDay}...`);
+  const res = await fetch(`${appUrl}/api/stories?day=${encodeURIComponent(editionDay)}`, {
+    headers: { Accept: 'application/json' }
+  });
+  if (!res.ok) {
+    throw new Error(`Failed fetching stories for ${editionDay} (${res.status})`);
+  }
+  const data = await res.json();
+  const stories = Array.isArray(data.stories) ? data.stories : [];
+  if (!stories.length) {
+    throw new Error(`No published stories found for ${editionDay}`);
+  }
+  const bearerToken = dryRun ? null : await acquirePublishBearerToken();
+  const count = await synthesizeAndUploadPrebuiltAudio({
+    appUrl,
+    bearerToken,
+    editionDay,
+    storyIds: stories.map((s) => s.id),
+    stories,
+    dryRun
+  });
+  console.log(
+    `[Marah Kfula Audio] Completed audio backfill for ${editionDay}: ${count}/${stories.length} stories ready.`
+  );
+}
+
 async function main() {
   const dryRun = process.argv.includes('--dry-run');
+  const skipAudio = process.argv.includes('--skip-audio');
+  const cliMode = parseCliMode();
   const appUrl = (process.env.APP_URL || DEFAULT_APP_URL).replace(/\/+$/, '');
   const editionDay = process.env.EDITION_DAY || getIsraelDayISO();
-  const editionHebrewDay = formatHebrewJewishDateline(editionDay);
 
-  console.log(`[Marah Kfula] Scanning live Israeli & European RSS feeds for edition ${editionDay}...`);
-  const scan = await scanAndClusterIsraeliFeeds();
+  if (cliMode === 'audio-only') {
+    await runAudioOnlyBackfill(appUrl, editionDay, dryRun);
+    return;
+  }
+
+  const weekday = getDayOfWeekFromIso(editionDay); // 0=Sun .. 5=Fri, 6=Sat
+  let resolvedMode = cliMode;
+  if (resolvedMode === 'auto') {
+    if (weekday === 6) {
+      console.log(
+        `[Marah Kfula] ${editionDay} is Saturday (Shabbat). Daily editions run Sun–Thu and Shabbat edition runs Friday 14:50. Exiting cleanly.`
+      );
+      return;
+    }
+    if (weekday === 5) resolvedMode = 'shabbat';
+    else if (weekday === 0) resolvedMode = 'sunday';
+    else resolvedMode = 'daily';
+  }
+
+  const editionType = resolvedMode === 'shabbat' ? 'shabbat' : 'daily';
+  const editionHebrewDay = formatHebrewJewishDateline(editionDay, editionType);
+  const scanOptions =
+    resolvedMode === 'shabbat'
+      ? { lookbackWindow: '7d', maxItemsPerFeed: 50, maxClusters: 18 }
+      : resolvedMode === 'sunday'
+      ? { lookbackWindow: '3d', maxItemsPerFeed: 45, maxClusters: 10 }
+      : { lookbackWindow: '1d', maxItemsPerFeed: 30, maxClusters: 8 };
+
+  console.log(
+    `[Marah Kfula] Mode=${resolvedMode} (editionType=${editionType}) for ${editionDay} — scanning feeds (${scanOptions.lookbackWindow})...`
+  );
+  const scan = await scanAndClusterIsraeliFeeds(scanOptions);
   console.log(
     `[Marah Kfula] Fetched ${scan.totalArticlesFetched} articles (${scan.arabArticles?.length || 0} Arab-Israeli, ${scan.worldArticles?.length || 0} European); found ${scan.clusters.length} cross-camp clusters.`
   );
 
-  if (!scan.clusters.length) {
-    throw new Error('No cross-camp clusters discovered in RSS scan; aborting nightly publish.');
+  const pastWeekDigest =
+    resolvedMode === 'shabbat' ? await fetchPastWeekPublishedStories(appUrl, editionDay) : [];
+  if (resolvedMode === 'shabbat') {
+    console.log(
+      `[Marah Kfula] Loaded ${pastWeekDigest.length} published weekday stories from the past week for Shabbat synthesis.`
+    );
   }
 
-  const topThree = scan.clusters.slice(0, 3);
-  let stories;
+  if (!scan.clusters.length && !pastWeekDigest.length) {
+    throw new Error('No cross-camp clusters discovered in RSS scan; aborting publish.');
+  }
+
+  let stories = [];
   let writerModel = 'rss-fallback';
   let proofreaderModel = 'deterministic-only';
 
@@ -582,41 +922,93 @@ async function main() {
     const apiKey = process.env.GEMINI_API_KEY.trim();
     try {
       const candidateModels = await resolveRankedGeminiModels(apiKey);
-      console.log('[Marah Kfula] Pass 1: Synthesizing 3 Dual Mirror stories...');
-      const synthResult = await synthesizeWithGemini(
-        topThree,
-        scan.arabArticles || [],
-        scan.worldArticles || [],
-        editionDay,
-        candidateModels,
-        apiKey
-      );
-      stories = synthResult.stories;
-      writerModel = synthResult.modelId;
 
-      try {
-        console.log('[Marah Kfula] Pass 2: Running dedicated Hebrew newspaper proofreading pass...');
-        const proofResult = await proofreadStoriesWithGemini(stories, candidateModels, apiKey);
-        stories = proofResult.stories;
-        proofreaderModel = proofResult.modelId;
-      } catch (proofErr) {
-        console.warn(
-          '[Marah Kfula] AI proofreading pass warning (continuing with deterministic sanitizer):',
-          proofErr.message
+      if (resolvedMode === 'shabbat') {
+        console.log('[Marah Kfula] Pass 1A: Synthesizing Shabbat stories 1–3...');
+        const batch1 = await synthesizeShabbatBatchWithGemini({
+          batchNumber: 1,
+          excludedTitles: [],
+          weeklyClusters: scan.clusters,
+          pastWeekDigest,
+          arabArticles: scan.arabArticles || [],
+          worldArticles: scan.worldArticles || [],
+          editionDay,
+          candidateModels,
+          apiKey
+        });
+        writerModel = batch1.modelId;
+
+        let batch1Stories = batch1.stories;
+        try {
+          const proof1 = await proofreadStoriesWithGemini(batch1Stories, candidateModels, apiKey);
+          batch1Stories = proof1.stories;
+          proofreaderModel = proof1.modelId;
+        } catch (pErr1) {
+          console.warn('[Marah Kfula] Shabbat Batch 1 proofreader warning:', pErr1.message);
+        }
+
+        console.log('[Marah Kfula] Pass 1B: Synthesizing Shabbat stories 4–6...');
+        const batch2 = await synthesizeShabbatBatchWithGemini({
+          batchNumber: 2,
+          excludedTitles: batch1Stories.map((s) => s.title),
+          weeklyClusters: scan.clusters,
+          pastWeekDigest,
+          arabArticles: scan.arabArticles || [],
+          worldArticles: scan.worldArticles || [],
+          editionDay,
+          candidateModels,
+          apiKey
+        });
+
+        let batch2Stories = batch2.stories;
+        try {
+          const proof2 = await proofreadStoriesWithGemini(batch2Stories, candidateModels, apiKey);
+          batch2Stories = proof2.stories;
+          proofreaderModel = proof2.modelId;
+        } catch (pErr2) {
+          console.warn('[Marah Kfula] Shabbat Batch 2 proofreader warning:', pErr2.message);
+        }
+
+        stories = [...batch1Stories, ...batch2Stories].slice(0, 6);
+      } else {
+        const topClusters = scan.clusters.slice(0, resolvedMode === 'sunday' ? 5 : 3);
+        console.log(`[Marah Kfula] Pass 1: Synthesizing 3 Dual Mirror stories (${resolvedMode})...`);
+        const synthResult = await synthesizeDailyOrSundayWithGemini(
+          topClusters,
+          scan.arabArticles || [],
+          scan.worldArticles || [],
+          editionDay,
+          resolvedMode,
+          candidateModels,
+          apiKey
         );
+        stories = synthResult.stories;
+        writerModel = synthResult.modelId;
+
+        try {
+          console.log('[Marah Kfula] Pass 2: Running dedicated Hebrew newspaper proofreading pass...');
+          const proofResult = await proofreadStoriesWithGemini(stories, candidateModels, apiKey);
+          stories = proofResult.stories;
+          proofreaderModel = proofResult.modelId;
+        } catch (proofErr) {
+          console.warn(
+            '[Marah Kfula] AI proofreading pass warning (continuing with deterministic sanitizer):',
+            proofErr.message
+          );
+        }
       }
     } catch (geminiErr) {
       console.warn(
         '[Marah Kfula] Gemini synthesis failed, falling back to structured RSS cluster builder:',
         geminiErr.message
       );
-      stories = buildFallbackStoriesFromClusters(topThree, editionDay);
+      stories = buildFallbackStoriesFromClusters(scan.clusters, editionDay, resolvedMode);
     }
   } else {
     console.log(
       '[Marah Kfula] GEMINI_API_KEY not set — generating structured stories directly from verified RSS clusters.'
     );
-    stories = buildFallbackStoriesFromClusters(topThree, editionDay);
+    stories = buildFallbackStoriesFromClusters(scan.clusters, editionDay, resolvedMode);
   }
 
   stories = sanitizeStoriesDeterministically(stories).map((s) => ({
@@ -625,11 +1017,30 @@ async function main() {
     proofreadByModel: proofreaderModel
   }));
 
-  writeGithubStepSummary(editionDay, writerModel, proofreaderModel, stories, dryRun);
-
   if (dryRun) {
+    let audioCount = 0;
+    if (!skipAudio) {
+      audioCount = await synthesizeAndUploadPrebuiltAudio({
+        appUrl,
+        bearerToken: null,
+        editionDay,
+        storyIds: stories.map((_, idx) => `edition_${editionDay}_${idx + 1}`),
+        stories,
+        dryRun: true
+      });
+    }
+    writeGithubStepSummary(
+      editionDay,
+      editionType,
+      resolvedMode,
+      writerModel,
+      proofreaderModel,
+      stories,
+      audioCount,
+      true
+    );
     console.log(
-      `[Marah Kfula] Dry-run complete (writer=${writerModel}, proofreader=${proofreaderModel}). Stories:`,
+      `[Marah Kfula] Dry-run complete (mode=${resolvedMode}, count=${stories.length}, writer=${writerModel}, proofreader=${proofreaderModel}). Stories:`,
       stories.map((s) => s.title)
     );
     return;
@@ -644,6 +1055,7 @@ async function main() {
     },
     body: JSON.stringify({
       editionDay,
+      editionType,
       editionHebrewDay,
       generatedByModel: writerModel,
       proofreadByModel: proofreaderModel,
@@ -654,16 +1066,42 @@ async function main() {
   const publishBody = await publishRes.json().catch(() => ({}));
   if (!publishRes.ok) {
     throw new Error(
-      `Failed publishing edition (${publishRes.status}): ${publishBody.error || JSON.stringify(publishBody)}`
+      `Failed publishing edition (${publishRes.status}): ${
+        publishBody.error || JSON.stringify(publishBody)
+      }`
     );
   }
 
+  const publishedIds = Array.isArray(publishBody.publishedIds) ? publishBody.publishedIds : [];
   console.log(
-    `[Marah Kfula] Published ${publishBody.publishedIds?.length || 0} stories for ${editionDay} [writer=${writerModel}, proofreader=${proofreaderModel}] (pruned ${publishBody.prunedCount || 0} stories older than 30 days).`
+    `[Marah Kfula] Published ${publishedIds.length} stories for ${editionDay} (editionType=${editionType}) [writer=${writerModel}, proofreader=${proofreaderModel}] (pruned ${publishBody.prunedCount || 0} old stories).`
+  );
+
+  let audioCount = 0;
+  if (!skipAudio && publishedIds.length > 0) {
+    audioCount = await synthesizeAndUploadPrebuiltAudio({
+      appUrl,
+      bearerToken: null, // acquires fresh short-lived OIDC token per upload so token never expires mid-synthesis
+      editionDay,
+      storyIds: publishedIds,
+      stories: stories.slice(0, publishedIds.length),
+      dryRun: false
+    });
+  }
+
+  writeGithubStepSummary(
+    editionDay,
+    editionType,
+    resolvedMode,
+    writerModel,
+    proofreaderModel,
+    stories,
+    audioCount,
+    false
   );
 }
 
 main().catch((err) => {
-  console.error('[Marah Kfula Nightly Cron Error]:', err);
+  console.error('[Marah Kfula Edition Generator Error]:', err);
   process.exit(1);
 });

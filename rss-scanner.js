@@ -1,110 +1,120 @@
 const { XMLParser } = require('fast-xml-parser');
 
-const FEEDS = [
-  {
-    name: 'סרוגים',
-    camp: 'right',
-    stanceTag: 'ציונות דתית',
-    url: 'https://www.srugim.co.il/feed'
-  },
-  {
-    name: 'JDN',
-    camp: 'right',
-    subCamp: 'haredi',
-    stanceTag: 'תקשורת חרדית',
-    url: 'https://www.jdn.co.il/feed/'
-  },
-  {
-    name: 'Google News · ימין',
-    camp: 'right',
-    stanceTag: 'ערוץ 14 / מקור ראשון / ערוץ 7',
-    url:
-      'https://news.google.com/rss/search?q=' +
-      encodeURIComponent('site:c14.co.il OR site:makorrishon.co.il OR site:inn.co.il when:1d') +
-      '&hl=he&gl=IL&ceid=IL:he'
-  },
-  {
-    name: 'מעריב',
-    camp: 'right',
-    stanceTag: 'מיינסטרים מרכז-ימין',
-    url: 'https://www.maariv.co.il/Rss/RssFeedsMivzakim'
-  },
-  {
-    name: 'Ynet',
-    camp: 'left',
-    stanceTag: 'מיינסטרים מרכז',
-    url: 'https://www.ynet.co.il/Integration/StoryRss2.xml'
-  },
-  {
-    name: 'וואלה',
-    camp: 'left',
-    stanceTag: 'מיינסטרים מרכז-שמאל',
-    url: 'https://rss.walla.co.il/feed/1'
-  },
-  {
-    name: 'הארץ',
-    camp: 'left',
-    stanceTag: 'שמאל ליברלי',
-    url: 'https://www.haaretz.co.il/srv/rss---feedly'
-  },
-  {
-    name: 'Google News · מרכז-שמאל',
-    camp: 'left',
-    stanceTag: 'כאן 11 / דבר / זמן ישראל',
-    url:
-      'https://news.google.com/rss/search?q=' +
-      encodeURIComponent('site:kan.org.il OR site:davar1.co.il OR site:zman.co.il when:1d') +
-      '&hl=he&gl=IL&ceid=IL:he'
-  },
-  {
-    name: 'Google News · חרדים',
-    camp: 'haredi',
-    stanceTag: 'כיכר השבת / בחדרי חרדים / המחדש',
-    url:
-      'https://news.google.com/rss/search?q=' +
-      encodeURIComponent('site:kikar.co.il OR site:bhol.co.il OR site:hm-news.co.il when:1d') +
-      '&hl=he&gl=IL&ceid=IL:he'
-  },
-  {
-    name: 'ערב 48',
-    camp: 'arab',
-    stanceTag: 'תקשורת ערבית-ישראלית',
-    url: 'https://www.arab48.com/rss'
-  },
-  {
-    name: 'Google News · תקשורת ערבית-ישראלית',
-    camp: 'arab',
-    stanceTag: 'פאנט / ערב 48 / מכאן / בוקרא / אל-ערב',
-    url:
-      'https://news.google.com/rss/search?q=' +
-      encodeURIComponent(
-        '(site:panet.co.il OR site:arab48.com OR site:bokra.net OR site:makan.org.il OR site:alarab.com OR site:kul-alarab.com) when:2d'
-      ) +
-      '&hl=ar&gl=IL&ceid=IL:ar'
-  },
-  {
-    name: 'Google News · חברה ערבית (עברית)',
-    camp: 'arab',
-    stanceTag: 'שיחה מקומית / מכאן / החברה הערבית',
-    url:
-      'https://news.google.com/rss/search?q=' +
-      encodeURIComponent(
-        '(site:mekomit.co.il OR site:makan.org.il OR site:bokra.net OR "החברה הערבית" OR "רע״מ" OR "חד״ש" OR "בל״ד") when:2d'
-      ) +
-      '&hl=he&gl=IL&ceid=IL:he'
-  },
-  {
-    name: 'Google News · אירופה על ישראל',
-    camp: 'world',
-    stanceTag: 'France 24 / Le Monde / Guardian / FT / DW / Reuters',
-    url:
-      'https://news.google.com/rss/search?q=' +
-      encodeURIComponent(
-        '(site:france24.com OR site:lemonde.fr OR site:theguardian.com OR site:ft.com OR site:dw.com OR site:reuters.com) (Israel OR "Tel Aviv" OR Jerusalem) when:1d'
-      ) +
-      '&hl=en-GB&gl=GB&ceid=GB:en'
-  }
-];
+function buildFeeds(lookbackWindow = '1d') {
+  const safeWindow = /^(1d|2d|3d|7d)$/.test(lookbackWindow) ? lookbackWindow : '1d';
+  const arabWindow = safeWindow === '1d' ? '2d' : safeWindow;
+  return [
+    {
+      name: 'סרוגים',
+      camp: 'right',
+      stanceTag: 'ציונות דתית',
+      url: 'https://www.srugim.co.il/feed'
+    },
+    {
+      name: 'JDN',
+      camp: 'right',
+      subCamp: 'haredi',
+      stanceTag: 'תקשורת חרדית',
+      url: 'https://www.jdn.co.il/feed/'
+    },
+    {
+      name: 'Google News · ימין',
+      camp: 'right',
+      stanceTag: 'ערוץ 14 / מקור ראשון / ערוץ 7',
+      url:
+        'https://news.google.com/rss/search?q=' +
+        encodeURIComponent(
+          `site:c14.co.il OR site:makorrishon.co.il OR site:inn.co.il when:${safeWindow}`
+        ) +
+        '&hl=he&gl=IL&ceid=IL:he'
+    },
+    {
+      name: 'מעריב',
+      camp: 'right',
+      stanceTag: 'מיינסטרים מרכז-ימין',
+      url: 'https://www.maariv.co.il/Rss/RssFeedsMivzakim'
+    },
+    {
+      name: 'Ynet',
+      camp: 'left',
+      stanceTag: 'מיינסטרים מרכז',
+      url: 'https://www.ynet.co.il/Integration/StoryRss2.xml'
+    },
+    {
+      name: 'וואלה',
+      camp: 'left',
+      stanceTag: 'מיינסטרים מרכז-שמאל',
+      url: 'https://rss.walla.co.il/feed/1'
+    },
+    {
+      name: 'הארץ',
+      camp: 'left',
+      stanceTag: 'שמאל ליברלי',
+      url: 'https://www.haaretz.co.il/srv/rss---feedly'
+    },
+    {
+      name: 'Google News · מרכז-שמאל',
+      camp: 'left',
+      stanceTag: 'כאן 11 / דבר / זמן ישראל',
+      url:
+        'https://news.google.com/rss/search?q=' +
+        encodeURIComponent(
+          `site:kan.org.il OR site:davar1.co.il OR site:zman.co.il when:${safeWindow}`
+        ) +
+        '&hl=he&gl=IL&ceid=IL:he'
+    },
+    {
+      name: 'Google News · חרדים',
+      camp: 'haredi',
+      stanceTag: 'כיכר השבת / בחדרי חרדים / המחדש',
+      url:
+        'https://news.google.com/rss/search?q=' +
+        encodeURIComponent(
+          `site:kikar.co.il OR site:bhol.co.il OR site:hm-news.co.il when:${safeWindow}`
+        ) +
+        '&hl=he&gl=IL&ceid=IL:he'
+    },
+    {
+      name: 'ערב 48',
+      camp: 'arab',
+      stanceTag: 'תקשורת ערבית-ישראלית',
+      url: 'https://www.arab48.com/rss'
+    },
+    {
+      name: 'Google News · תקשורת ערבית-ישראלית',
+      camp: 'arab',
+      stanceTag: 'פאנט / ערב 48 / מכאן / בוקרא / אל-ערב',
+      url:
+        'https://news.google.com/rss/search?q=' +
+        encodeURIComponent(
+          `(site:panet.co.il OR site:arab48.com OR site:bokra.net OR site:makan.org.il OR site:alarab.com OR site:kul-alarab.com) when:${arabWindow}`
+        ) +
+        '&hl=ar&gl=IL&ceid=IL:ar'
+    },
+    {
+      name: 'Google News · חברה ערבית (עברית)',
+      camp: 'arab',
+      stanceTag: 'שיחה מקומית / מכאן / החברה הערבית',
+      url:
+        'https://news.google.com/rss/search?q=' +
+        encodeURIComponent(
+          `(site:mekomit.co.il OR site:makan.org.il OR site:bokra.net OR "החברה הערבית" OR "רע״מ" OR "חד״ש" OR "בל״ד") when:${arabWindow}`
+        ) +
+        '&hl=he&gl=IL&ceid=IL:he'
+    },
+    {
+      name: 'Google News · אירופה על ישראל',
+      camp: 'world',
+      stanceTag: 'France 24 / Le Monde / Guardian / FT / DW / Reuters',
+      url:
+        'https://news.google.com/rss/search?q=' +
+        encodeURIComponent(
+          `(site:france24.com OR site:lemonde.fr OR site:theguardian.com OR site:ft.com OR site:dw.com OR site:reuters.com) (Israel OR "Tel Aviv" OR Jerusalem) when:${safeWindow}`
+        ) +
+        '&hl=en-GB&gl=GB&ceid=GB:en'
+    }
+  ];
+}
 
 const HEBREW_STOPWORDS = new Set([
   'של', 'על', 'את', 'עם', 'או', 'גם', 'לא', 'כי', 'אם', 'אל', 'זה', 'זו', 'זאת',
@@ -177,7 +187,7 @@ function extractTokens(text) {
   return Array.from(tokens);
 }
 
-async function fetchSingleFeed(feed) {
+async function fetchSingleFeed(feed, maxItemsPerFeed = 30) {
   const parser = new XMLParser({
     ignoreAttributes: false,
     attributeNamePrefix: '@_'
@@ -203,7 +213,7 @@ async function fetchSingleFeed(feed) {
     if (!Array.isArray(rawItems)) rawItems = [rawItems];
 
     const items = [];
-    for (const item of rawItems.slice(0, 30)) {
+    for (const item of rawItems.slice(0, maxItemsPerFeed)) {
       const rawTitle = typeof item.title === 'object' ? item.title['#text'] : item.title;
       if (!rawTitle) continue;
       let link = '';
@@ -274,15 +284,20 @@ function pushUniqueArticle(list, article, maxLen = 4) {
   return false;
 }
 
-async function scanAndClusterIsraeliFeeds() {
-  const results = await Promise.all(FEEDS.map(fetchSingleFeed));
-  const allItems = [];
+async function scanAndClusterIsraeliFeeds({
+  lookbackWindow = '1d',
+  maxItemsPerFeed = 30,
+  maxClusters = 8
+} = {}) {
+  const feeds = buildFeeds(lookbackWindow);
+  const results = await Promise.all(feeds.map((f) => fetchSingleFeed(f, maxItemsPerFeed)));
   const feedHealth = results.map((r) => ({
     feed: r.feed,
     ok: r.ok,
     count: r.items.length
   }));
 
+  const maxArabPerFeed = lookbackWindow === '7d' ? 18 : 12;
   const worldArticles = [];
   const arabArticlesPool = [];
   const hebrewItems = [];
@@ -298,7 +313,7 @@ async function scanAndClusterIsraeliFeeds() {
           url: item.url
         });
       } else {
-        if (item.camp === 'arab' && arabAddedFromFeed < 12) {
+        if (item.camp === 'arab' && arabAddedFromFeed < maxArabPerFeed) {
           if (!arabArticlesPool.some((a) => a.headline === item.headline || a.url === item.url)) {
             arabArticlesPool.push({
               outlet: item.outlet,
@@ -403,14 +418,15 @@ async function scanAndClusterIsraeliFeeds() {
       };
     })
     .sort((a, b) => b.totalArticles - a.totalArticles || b.estimatedGap - a.estimatedGap)
-    .slice(0, 8);
+    .slice(0, maxClusters);
 
   return {
     scannedAt: Date.now(),
+    lookbackWindow,
     totalArticlesFetched: hebrewItems.length + worldArticles.length,
     feedHealth,
-    arabArticles: arabArticlesPool.slice(0, 28),
-    worldArticles: worldArticles.slice(0, 15),
+    arabArticles: arabArticlesPool.slice(0, lookbackWindow === '7d' ? 40 : 28),
+    worldArticles: worldArticles.slice(0, lookbackWindow === '7d' ? 25 : 15),
     clusters: crossCamp
   };
 }

@@ -7,7 +7,11 @@ const { getAuth } = require('firebase-admin/auth');
 const { getFirestore } = require('firebase-admin/firestore');
 const { SEED_STORIES } = require('./seed-stories');
 const { scanAndClusterIsraeliFeeds } = require('./rss-scanner');
-const { streamOrServeStoryAudio } = require('./tts-narrator');
+const {
+  getPrebuiltDiskPath,
+  synthesizeMasteredStoryMp3Buffer,
+  streamOrServeStoryAudio
+} = require('./tts-narrator');
 
 const firebaseConfig = JSON.parse(
   fs.readFileSync(path.join(__dirname, 'firebase-applet-config.json'), 'utf8')
@@ -30,7 +34,7 @@ const GITHUB_OIDC_JWKS_URL = 'https://token.actions.githubusercontent.com/.well-
 const GITHUB_OIDC_AUDIENCE = 'marah-kfula-daily-cron';
 
 const app = express();
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '6mb' }));
 app.get('/manifest.webmanifest', (req, res) => {
   res.type('application/manifest+json; charset=utf-8');
   res.sendFile(path.join(__dirname, 'public', 'manifest.webmanifest'));
@@ -142,10 +146,147 @@ async function ensureSeededStories() {
   return seedingPromise;
 }
 
+const AUDIO_CHUNK_BYTES = 750 * 1024;
+let audioWarmupRunning = false;
+
+async function savePrebuiltStoryAudioToFirestore(storyId, editionDay, mp3Buffer) {
+  if (!storyId || !Buffer.isBuffer(mp3Buffer) || mp3Buffer.length < 1000) return;
+  const now = Date.now();
+  const chunkCount = Math.ceil(mp3Buffer.length / AUDIO_CHUNK_BYTES);
+
+  // Clean any old chunks for this storyId
+  const oldMeta = await adminDb.collection('storyAudio').doc(storyId).get();
+  const oldChunkCount = oldMeta.exists ? Number(oldMeta.data()?.chunkCount || 0) : 0;
+
+  const batch = adminDb.batch();
+  for (let i = 0; i < Math.max(chunkCount, oldChunkCount); i += 1) {
+    const chunkRef = adminDb.collection('storyAudioChunks').doc(`${storyId}__${i}`);
+    if (i < chunkCount) {
+      const slice = mp3Buffer.subarray(i * AUDIO_CHUNK_BYTES, (i + 1) * AUDIO_CHUNK_BYTES);
+      batch.set(chunkRef, {
+        storyId,
+        editionDay: editionDay || '',
+        index: i,
+        data: slice,
+        updatedAt: now
+      });
+    } else {
+      batch.delete(chunkRef);
+    }
+  }
+
+  batch.set(adminDb.collection('storyAudio').doc(storyId), {
+    storyId,
+    editionDay: editionDay || '',
+    totalBytes: mp3Buffer.length,
+    chunkCount,
+    updatedAt: now
+  });
+
+  await batch.commit();
+
+  // Also cache immediately on local /tmp disk for sub-10ms sendFile responses
+  try {
+    const diskPath = getPrebuiltDiskPath(storyId);
+    const tmpWrite = `${diskPath}.${process.pid}.${now}.tmp`;
+    fs.writeFileSync(tmpWrite, mp3Buffer);
+    fs.renameSync(tmpWrite, diskPath);
+  } catch (_) {}
+}
+
+async function loadPrebuiltStoryAudioFile(storyId) {
+  const diskPath = getPrebuiltDiskPath(storyId);
+  if (fs.existsSync(diskPath) && fs.statSync(diskPath).size > 1000) {
+    return diskPath;
+  }
+
+  const metaSnap = await adminDb.collection('storyAudio').doc(storyId).get();
+  if (!metaSnap.exists) return null;
+  const meta = metaSnap.data() || {};
+  const chunkCount = Number(meta.chunkCount || 0);
+  if (chunkCount <= 0 || chunkCount > 20) return null;
+
+  const refs = [];
+  for (let i = 0; i < chunkCount; i += 1) {
+    refs.push(adminDb.collection('storyAudioChunks').doc(`${storyId}__${i}`));
+  }
+  const chunkSnaps = await adminDb.getAll(...refs);
+  const parts = [];
+  for (const cs of chunkSnaps) {
+    if (!cs.exists) return null;
+    const raw = cs.data()?.data;
+    if (!raw) return null;
+    const buf = Buffer.isBuffer(raw)
+      ? raw
+      : raw instanceof Uint8Array
+        ? Buffer.from(raw)
+        : typeof raw.toUint8Array === 'function'
+          ? Buffer.from(raw.toUint8Array())
+          : null;
+    if (!buf) return null;
+    parts.push(buf);
+  }
+
+  const fullMp3 = Buffer.concat(parts);
+  if (fullMp3.length < 1000) return null;
+
+  const tmpWrite = `${diskPath}.${process.pid}.${Date.now()}.tmp`;
+  fs.writeFileSync(tmpWrite, fullMp3);
+  fs.renameSync(tmpWrite, diskPath);
+  return diskPath;
+}
+
+function triggerBackgroundAudioWarmup() {
+  if (audioWarmupRunning) return;
+  audioWarmupRunning = true;
+  (async () => {
+    try {
+      await ensureSeededStories();
+      const cutoffDay = getCutoffDayISO(ARCHIVE_RETENTION_DAYS);
+      const storiesSnap = await adminDb
+        .collection('stories')
+        .where('status', '==', 'published')
+        .limit(80)
+        .get();
+      const recentDocs = storiesSnap.docs
+        .map((d) => ({ id: d.id, ...(d.data() || {}) }))
+        .filter((s) => !s.editionDay || s.editionDay >= cutoffDay)
+        .sort((a, b) => String(b.editionDay || '').localeCompare(String(a.editionDay || '')));
+
+      if (!recentDocs.length) return;
+      const metaRefs = recentDocs.map((s) => adminDb.collection('storyAudio').doc(s.id));
+      const metaSnaps = await adminDb.getAll(...metaRefs);
+
+      for (let i = 0; i < recentDocs.length; i += 1) {
+        const story = recentDocs[i];
+        if (metaSnaps[i].exists && Number(metaSnaps[i].data()?.totalBytes || 0) > 1000) {
+          continue;
+        }
+        try {
+          console.log(`[TTS Pre-Warmer] Pre-generating ready MP3 audio for story ${story.id}...`);
+          const mp3Buf = await synthesizeMasteredStoryMp3Buffer(story);
+          await savePrebuiltStoryAudioToFirestore(story.id, story.editionDay || '', mp3Buf);
+          console.log(
+            `[TTS Pre-Warmer] Saved ready MP3 (${Math.round(mp3Buf.length / 1024)} KB) for ${story.id}`
+          );
+          await new Promise((r) => setTimeout(r, 1200));
+        } catch (warmErr) {
+          console.warn(`[TTS Pre-Warmer] Skipped ${story.id}:`, warmErr.message);
+        }
+      }
+    } catch (err) {
+      console.warn('[TTS Pre-Warmer] Background warmup error:', err.message);
+    } finally {
+      audioWarmupRunning = false;
+    }
+  })();
+}
+
 async function pruneOldEditions() {
   const cutoffDay = getCutoffDayISO(ARCHIVE_RETENTION_DAYS);
   const snap = await adminDb.collection('stories').limit(200).get();
   const toDelete = [];
+  const prunedStoryIds = [];
   for (const docSnap of snap.docs) {
     const d = docSnap.data() || {};
     const day =
@@ -156,12 +297,19 @@ async function pruneOldEditions() {
           : null;
     if (day && day < cutoffDay) {
       toDelete.push(docSnap.ref);
+      prunedStoryIds.push(docSnap.id);
     }
   }
   if (toDelete.length > 0) {
     const batch = adminDb.batch();
     for (const ref of toDelete) {
       batch.delete(ref);
+    }
+    for (const sid of prunedStoryIds) {
+      batch.delete(adminDb.collection('storyAudio').doc(sid));
+      for (let c = 0; c < 4; c += 1) {
+        batch.delete(adminDb.collection('storyAudioChunks').doc(`${sid}__${c}`));
+      }
     }
     await batch.commit();
   }
@@ -413,11 +561,17 @@ app.get('/api/stories', async (req, res) => {
     const sortedDays = Array.from(byDay.keys()).sort((a, b) => b.localeCompare(a));
     const availableDays = sortedDays.map((day) => {
       const list = byDay.get(day) || [];
+      const isShabbat =
+        list[0]?.editionType === 'shabbat' || list.length > 3;
+      const maxCount = isShabbat ? 6 : 3;
       return {
         day,
+        editionType: isShabbat ? 'shabbat' : 'daily',
         dateLabel: formatHebrewGregorianDate(day),
-        hebrewDay: list[0]?.editionHebrewDay || `גיליון יומי · ${formatHebrewCalendarDate(day)}`,
-        count: Math.min(3, list.length),
+        hebrewDay:
+          list[0]?.editionHebrewDay ||
+          `${isShabbat ? 'מהדורת שבת' : 'גיליון יומי'} · ${formatHebrewCalendarDate(day)}`,
+        count: Math.min(maxCount, list.length),
         leadTitle: list[0]?.title || ''
       };
     });
@@ -437,16 +591,24 @@ app.get('/api/stories', async (req, res) => {
       if (matched) selectedDay = matched.editionDay;
     }
 
-    const dayStories = (byDay.get(selectedDay) || []).slice(0, 3);
+    const rawDayList = byDay.get(selectedDay) || [];
+    const isSelectedShabbat =
+      rawDayList[0]?.editionType === 'shabbat' || rawDayList.length > 3;
+    const dayStories = rawDayList.slice(0, isSelectedShabbat ? 6 : 3);
     const editionHebrewDay =
-      dayStories[0]?.editionHebrewDay || `גיליון יומי · ${formatHebrewCalendarDate(selectedDay)}`;
+      dayStories[0]?.editionHebrewDay ||
+      `${isSelectedShabbat ? 'מהדורת שבת' : 'גיליון יומי'} · ${formatHebrewCalendarDate(selectedDay)}`;
+    const editionTitle = isSelectedShabbat
+      ? `מהדורת שבת · סיכום השבוע · ${formatHebrewGregorianDate(selectedDay)}`
+      : `מהדורת סוף היום · ${formatHebrewGregorianDate(selectedDay)}`;
 
     res.json({
       selectedDay,
       latestDay: sortedDays[0] || todayIso,
       todayIso,
       cutoffDay,
-      editionTitle: `מהדורת סוף היום · ${formatHebrewGregorianDate(selectedDay)}`,
+      editionType: isSelectedShabbat ? 'shabbat' : 'daily',
+      editionTitle,
       editionHebrewDay,
       generatedByModel: dayStories[0]?.generatedByModel || null,
       proofreadByModel: dayStories[0]?.proofreadByModel || null,
@@ -459,7 +621,7 @@ app.get('/api/stories', async (req, res) => {
   }
 });
 
-// Public endpoint: stream or serve cached deep-bass Hebrew narration MP3 for any published story
+// Public endpoint: serve pre-generated deep-bass Hebrew narration MP3 instantly (with full Range support)
 app.get('/api/stories/:storyId/audio', async (req, res) => {
   try {
     await ensureSeededStories();
@@ -467,20 +629,34 @@ app.get('/api/stories/:storyId/audio', async (req, res) => {
     if (!storyId || storyId.length > 120) {
       return res.status(400).json({ error: 'מזהה כתבה לא תקין' });
     }
+
+    // Fast path (<50ms): serve pre-generated MP3 from /tmp disk cache or Firestore storyAudio
+    const prebuiltPath = await loadPrebuiltStoryAudioFile(storyId);
+    if (prebuiltPath) {
+      res.set('Cache-Control', 'public, max-age=86400');
+      res.type('audio/mpeg');
+      return res.sendFile(prebuiltPath);
+    }
+
+    // Fallback if a newly published story hasn't finished pre-warming yet: synthesize, persist to Firestore, and sendFile
     const snap = await adminDb.collection('stories').doc(storyId).get();
     if (!snap.exists) {
       return res.status(404).json({ error: 'הכתבה לא נמצאה' });
     }
     const story = { id: snap.id, ...(snap.data() || {}) };
-    const allowedExtras = new Set(['haredi', 'arab', 'world']);
-    const rawExtras = String(req.query.extras || '')
-      .split(',')
-      .map((s) => s.trim())
-      .filter((k) => allowedExtras.has(k));
-
-    await streamOrServeStoryAudio(story, rawExtras, req, res);
+    const mp3Buf = await synthesizeMasteredStoryMp3Buffer(story);
+    await savePrebuiltStoryAudioToFirestore(storyId, story.editionDay || '', mp3Buf);
+    const savedPath = getPrebuiltDiskPath(storyId);
+    if (fs.existsSync(savedPath)) {
+      res.set('Cache-Control', 'public, max-age=86400');
+      res.type('audio/mpeg');
+      return res.sendFile(savedPath);
+    }
+    res.set('Content-Type', 'audio/mpeg');
+    res.set('Content-Length', String(mp3Buf.length));
+    return res.send(mp3Buf);
   } catch (err) {
-    console.error('Error synthesizing story audio:', err);
+    console.error('Error serving story audio:', err);
     if (!res.headersSent) {
       res.status(502).json({ error: 'לא ניתן היה להפיק קריינות כרגע' });
     } else if (!res.writableEnded) {
@@ -640,6 +816,7 @@ app.post('/api/stories/publish', requireAuth, async (req, res) => {
     await adminDb.collection('stories').doc(storyId).set(newStory);
     await draftRef.delete();
     await pruneOldEditions();
+    setTimeout(() => triggerBackgroundAudioWarmup(), 800);
 
     res.json({ id: storyId, story: { id: storyId, ...newStory } });
   } catch (err) {
@@ -648,21 +825,26 @@ app.post('/api/stories/publish', requireAuth, async (req, res) => {
   }
 });
 
-// Nightly automated edition publisher (GitHub Actions OIDC JWT or Chief Editor token)
+// Nightly & Friday Shabbat automated edition publisher (GitHub Actions OIDC JWT or Chief Editor token)
 app.post('/api/cron/publish-edition', async (req, res) => {
   try {
     const authResult = await authorizeCronOrEditor(req);
     const rawStories = Array.isArray(req.body?.stories) ? req.body.stories : [];
-    if (rawStories.length === 0 || rawStories.length > 3) {
-      return res.status(400).json({ error: 'יש לספק בין 1 ל-3 כתבות למהדורה היומית' });
+    if (rawStories.length === 0 || rawStories.length > 6) {
+      return res.status(400).json({ error: 'יש לספק בין 1 ל-6 כתבות למהדורה' });
     }
+
+    const editionType =
+      req.body?.editionType === 'shabbat' || rawStories.length > 3 ? 'shabbat' : 'daily';
+    const maxStories = editionType === 'shabbat' ? 6 : 3;
 
     const editionDay =
       typeof req.body?.editionDay === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.body.editionDay)
         ? req.body.editionDay
         : getIsraelDayISO();
     const editionHebrewDay = String(
-      req.body?.editionHebrewDay || `גיליון יומי · ${formatHebrewCalendarDate(editionDay)}`
+      req.body?.editionHebrewDay ||
+        `${editionType === 'shabbat' ? 'מהדורת שבת' : 'גיליון יומי'} · ${formatHebrewCalendarDate(editionDay)}`
     )
       .trim()
       .slice(0, 80);
@@ -677,10 +859,18 @@ app.post('/api/cron/publish-edition', async (req, res) => {
     const batch = adminDb.batch();
     for (const oldDoc of existingForDay.docs) {
       batch.delete(oldDoc.ref);
+      batch.delete(adminDb.collection('storyAudio').doc(oldDoc.id));
+      for (let c = 0; c < 4; c += 1) {
+        batch.delete(adminDb.collection('storyAudioChunks').doc(`${oldDoc.id}__${c}`));
+      }
+      try {
+        const oldDisk = getPrebuiltDiskPath(oldDoc.id);
+        if (fs.existsSync(oldDisk)) fs.unlinkSync(oldDisk);
+      } catch (_) {}
     }
 
     const publishedIds = [];
-    rawStories.slice(0, 3).forEach((item, idx) => {
+    rawStories.slice(0, maxStories).forEach((item, idx) => {
       const gapScore = Math.min(100, Math.max(0, Number(item.gapScore) || 76));
       const gapLabel =
         cleanHebrewEditorialText(item.gapLabel).slice(0, 60) ||
@@ -724,6 +914,7 @@ app.post('/api/cron/publish-edition', async (req, res) => {
       const docId = `edition_${editionDay}_${idx + 1}`;
       const record = {
         status: 'published',
+        editionType,
         order: idx + 1,
         editionDay,
         editionHebrewDay: cleanHebrewEditorialText(editionHebrewDay) || editionHebrewDay,
@@ -787,11 +978,39 @@ app.post('/api/cron/publish-edition', async (req, res) => {
     res.json({
       ok: true,
       editionDay,
+      editionType,
       publishedIds,
       prunedCount
     });
   } catch (err) {
     console.error('Error in /api/cron/publish-edition:', err);
+    const status = /Unauthorized|Missing Bearer|Invalid|expired|Unexpected|configured|Only Chief/i.test(
+      err.message
+    )
+      ? 401
+      : 400;
+    res.status(status).json({ error: err.message });
+  }
+});
+
+// Pre-generated MP3 audio uploader for GitHub Actions OIDC / Chief Editor
+app.post('/api/cron/publish-story-audio', async (req, res) => {
+  try {
+    await authorizeCronOrEditor(req);
+    const storyId = String(req.body?.storyId || '').trim();
+    const editionDay = String(req.body?.editionDay || '').trim();
+    const audioBase64 = String(req.body?.audioBase64 || '').trim();
+    if (!storyId || storyId.length > 120 || !audioBase64) {
+      return res.status(400).json({ error: 'חסרים פרטי מזהה כתבה או נתוני שמע' });
+    }
+    const mp3Buf = Buffer.from(audioBase64, 'base64');
+    if (mp3Buf.length < 1000 || mp3Buf.length > 4 * 1024 * 1024) {
+      return res.status(400).json({ error: 'גודל קובץ השמע אינו תקין' });
+    }
+    await savePrebuiltStoryAudioToFirestore(storyId, editionDay, mp3Buf);
+    res.json({ ok: true, storyId, bytes: mp3Buf.length });
+  } catch (err) {
+    console.error('Error in /api/cron/publish-story-audio:', err);
     const status = /Unauthorized|Missing Bearer|Invalid|expired|Unexpected|configured|Only Chief/i.test(
       err.message
     )
@@ -810,4 +1029,7 @@ const host = process.env.K_SERVICE ? '0.0.0.0' : '127.0.0.1';
 
 app.listen(PORT, host, () => {
   console.log(`Server listening on http://localhost:${PORT}`);
+  setTimeout(() => {
+    triggerBackgroundAudioWarmup();
+  }, 2500);
 });

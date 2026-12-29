@@ -1,14 +1,28 @@
-name: Marah Kfula — Nightly 3-Story Daily Edition
+name: Marah Kfula — Sun–Thu Daily & Friday Shabbat Editions
 
 on:
   schedule:
-    # Runs at 17:42 UTC (19:42 Israel Winter Time) — intentionally off the :00 top-of-hour
-    # global GitHub Actions queue spike so the edition is ready by 20:00 Israel Time.
-    - cron: '42 17 * * *'
+    # Sun–Thu Daily Edition (3 stories) at 19:42 Israel Time (Summer UTC+3 / Winter UTC+2)
+    - cron: '42 16 * * 0-4'
+    - cron: '42 17 * * 0-4'
+    # Friday Shabbat Edition (6 weekly highlight stories) at 14:50 Israel Time (Summer UTC+3 / Winter UTC+2)
+    - cron: '50 11 * * 5'
+    - cron: '50 12 * * 5'
   workflow_dispatch:
     inputs:
+      mode:
+        description: 'Edition mode (auto detects weekday: Sun=3d, Mon-Thu=1d, Fri=6-story Shabbat; audio-only backfills MP3s)'
+        required: false
+        default: 'auto'
+        type: choice
+        options:
+          - 'auto'
+          - 'daily'
+          - 'sunday'
+          - 'shabbat'
+          - 'audio-only'
       dry_run:
-        description: 'Run RSS scan & synthesis check without publishing to Firestore'
+        description: 'Run RSS scan, synthesis & audio check without publishing to Firestore'
         required: false
         default: 'false'
         type: choice
@@ -26,31 +40,76 @@ permissions:
   id-token: write
 
 jobs:
-  publish-evening-edition:
-    name: Scan Israeli Press & Publish Top 3 Stories
+  publish-edition:
+    name: Generate & Publish Marah Kfula Edition + Pre-Built Narration Audio
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
+      - name: Check Israel DST schedule match (skip inactive UTC offset twin)
+        id: schedule_gate
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          CRON_EXPR: ${{ github.event.schedule }}
+        run: |
+          if [ "$EVENT_NAME" != "schedule" ]; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+            echo "resolved_mode=${{ inputs.mode || 'auto' }}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          IL_OFFSET="$(TZ=Asia/Jerusalem date +%z)"
+          echo "Israel timezone offset: $IL_OFFSET (triggered by cron: $CRON_EXPR)"
+          SHOULD_RUN="false"
+          MODE="auto"
+          if [ "$IL_OFFSET" = "+0300" ]; then
+            if [ "$CRON_EXPR" = "42 16 * * 0-4" ]; then
+              SHOULD_RUN="true"
+              MODE="auto"
+            elif [ "$CRON_EXPR" = "50 11 * * 5" ]; then
+              SHOULD_RUN="true"
+              MODE="shabbat"
+            fi
+          else
+            if [ "$CRON_EXPR" = "42 17 * * 0-4" ]; then
+              SHOULD_RUN="true"
+              MODE="auto"
+            elif [ "$CRON_EXPR" = "50 12 * * 5" ]; then
+              SHOULD_RUN="true"
+              MODE="shabbat"
+            fi
+          fi
+          echo "should_run=$SHOULD_RUN" >> "$GITHUB_OUTPUT"
+          echo "resolved_mode=$MODE" >> "$GITHUB_OUTPUT"
+
       - name: Checkout repository
+        if: steps.schedule_gate.outputs.should_run == 'true'
         uses: actions/checkout@v4
 
+      - name: Ensure ffmpeg is available for warm bass-EQ narration mastering
+        if: steps.schedule_gate.outputs.should_run == 'true'
+        run: |
+          command -v ffmpeg >/dev/null 2>&1 || (sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg)
+
       - name: Setup Node.js 22
+        if: steps.schedule_gate.outputs.should_run == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: '22'
           cache: 'npm'
 
       - name: Install production dependencies
+        if: steps.schedule_gate.outputs.should_run == 'true'
         run: npm ci --omit=dev
 
-      - name: Generate & publish evening edition (with 30-day archive cleanup)
+      - name: Generate & publish edition + pre-built MP3 audio
+        if: steps.schedule_gate.outputs.should_run == 'true'
         env:
           APP_URL: https://marah-kfula-40954878823.europe-west2.run.app
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           EDITION_DAY: ${{ inputs.edition_day }}
         run: |
+          MODE_FLAG="--mode=${{ steps.schedule_gate.outputs.resolved_mode }}"
           if [ "${{ inputs.dry_run }}" = "true" ]; then
-            node scripts/generate-daily-edition.js --dry-run
+            node scripts/generate-daily-edition.js "$MODE_FLAG" --dry-run
           else
-            node scripts/generate-daily-edition.js
+            node scripts/generate-daily-edition.js "$MODE_FLAG"
           fi

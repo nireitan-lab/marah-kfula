@@ -1,4 +1,4 @@
-const CACHE_NAME = 'marah-kfula-pwa-v11';
+const CACHE_NAME = 'marah-kfula-pwa-v12';
 const PRECACHE_URLS = [
   '/',
   '/styles.css',
@@ -43,9 +43,9 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
-  // Never intercept cross-origin requests (Firebase Auth, Firestore, Google Fonts, OAuth popups)
+  // Never intercept cross-origin requests or API / audio-stream endpoints
   if (url.origin !== self.location.origin) return;
-  if (url.pathname.startsWith('/__/')) return;
+  if (url.pathname.startsWith('/__/') || url.pathname.startsWith('/api/')) return;
 
   // Network-first strategy so live daily editions and updates appear immediately when online,
   // falling back smoothly to the last cached edition when offline.
