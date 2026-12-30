@@ -696,8 +696,12 @@ a:hover {
   gap: 0;
 }
 
+.gap-drawer-columns.gap-cols-4 {
+  grid-template-columns: repeat(4, 1fr);
+}
+
 .gap-drawer-col {
-  padding: 0 16px;
+  padding: 0 13px;
   border-left: 1px solid #8A8173;
 }
 
@@ -710,22 +714,99 @@ a:hover {
   padding-left: 0;
 }
 
-.gap-col-head {
+.gap-col-head,
+.gap-col-head-top {
   display: flex;
   justify-content: space-between;
+  align-items: baseline;
+  gap: 6px;
   font-family: var(--font-sans);
   font-size: 0.82rem;
   font-weight: 700;
+}
+
+.gap-col-head-btn {
+  appearance: none;
+  display: block;
+  width: 100%;
+  background: transparent;
+  border: none;
+  padding: 4px 6px;
+  margin: -4px -6px 6px;
+  text-align: right;
+  cursor: pointer;
+  color: var(--ink);
+  transition: background-color 0.12s ease;
+}
+
+.gap-col-head-btn:hover,
+.gap-drawer-col.is-rubric-open .gap-col-head-btn {
+  background-color: #EAE1D0;
+}
+
+.gap-col-mini-bar {
+  display: block;
+  width: 100%;
+  height: 4px;
+  margin: 4px 0 3px;
+  background-color: #E5DEC9;
+  border: 1px solid var(--ink);
+}
+
+.gap-col-mini-fill {
+  display: block;
+  height: 100%;
+  background-color: var(--rubric);
+}
+
+.gap-col-info-cue {
+  display: block;
+  font-family: var(--font-sans);
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--ink-muted);
+  text-decoration: underline;
+  text-decoration-style: dotted;
+  text-underline-offset: 2px;
+}
+
+.gap-col-head-btn:hover .gap-col-info-cue {
+  color: var(--rubric);
+}
+
+.gap-metric-rubric-box {
+  background-color: #EAE2D3;
+  border: 1px solid #6E675C;
+  border-right: 3px solid var(--rubric);
+  padding: 7px 9px;
+  margin-bottom: 7px;
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--ink-body);
+}
+
+.gap-rubric-what {
+  font-weight: 700;
+  color: var(--ink);
   margin-bottom: 4px;
+  padding-bottom: 3px;
+  border-bottom: 1px dotted #8A8173;
+}
+
+.gap-rubric-scale-item {
+  margin-top: 3px;
 }
 
 .gap-col-score {
   color: var(--rubric);
+  font-weight: 800;
+  flex-shrink: 0;
 }
 
 .gap-col-text {
-  font-size: 0.9rem;
-  line-height: 1.55;
+  font-size: 0.88rem;
+  line-height: 1.54;
   color: var(--ink-body);
 }
 
@@ -1887,6 +1968,7 @@ a:hover {
   .persona-exposure-extra,
   .persona-exposure-extra.triple-extra-col,
   .gap-drawer-columns,
+  .gap-drawer-columns.gap-cols-4,
   .clusters-columns,
   .desk-composer-layout,
   .desk-row-2,

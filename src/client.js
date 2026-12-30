@@ -19,6 +19,7 @@ import {
   limit
 } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
+import { findMetricDefinition } from '../reality-gap-rubric.js';
 
 const currentUrl = new URL(window.location.href);
 if (currentUrl.hostname === '127.0.0.1') {
@@ -75,6 +76,7 @@ let userDrafts = [];
 let activeDraftQuotesRight = [];
 let activeDraftQuotesLeft = [];
 let expandedGapIds = new Set();
+let expandedGapMetrics = new Set(); // `${storyId}__${metricIdx}`
 let expandedExtraPerspectives = new Map(); // storyId -> Set<'haredi' | 'arab' | 'world'>
 
 let unsubDrafts = null;
@@ -1497,18 +1499,41 @@ function renderStories() {
   const story = visibleStories[activeIdx];
   const isGapOpen = expandedGapIds.has(story.id);
 
-  const factorsHtml = (story.gapFactors || [])
-    .map(
-      (f, fIdx) => `
-      <div class="gap-drawer-col">
-        <div class="gap-col-head">
-          <span>${HEBREW_LETTERS[fIdx] || fIdx + 1}. ${escapeHtml(f.title)}</span>
-          <span class="gap-col-score">${Number(f.score)}%</span>
+  const rawGapFactors = story.gapFactors || [];
+  const gapColsClass = rawGapFactors.length === 4 ? 'gap-cols-4' : 'gap-cols-3';
+  const factorsHtml = rawGapFactors
+    .map((f, fIdx) => {
+      const metricDef = findMetricDefinition(f, fIdx);
+      const metricToggleId = `${story.id}__${fIdx}`;
+      const isMetricOpen = expandedGapMetrics.has(metricToggleId);
+      const scoreVal = Math.min(100, Math.max(0, Number(f.score) || 0));
+      return `
+      <div class="gap-drawer-col ${isMetricOpen ? 'is-rubric-open' : ''}">
+        <button
+          type="button"
+          class="gap-col-head-btn"
+          data-gap-metric-toggle="${escapeHtml(metricToggleId)}"
+          aria-expanded="${isMetricOpen ? 'true' : 'false'}"
+          title="לחצו להסבר המדד וסולם הציונים (0%–100%)"
+        >
+          <span class="gap-col-head-top">
+            <span class="gap-col-title">${HEBREW_LETTERS[fIdx] || fIdx + 1}. ${escapeHtml(f.title)}</span>
+            <span class="gap-col-score">${scoreVal}%</span>
+          </span>
+          <span class="gap-col-mini-bar" aria-hidden="true">
+            <span class="gap-col-mini-fill" style="width:${scoreVal}%"></span>
+          </span>
+          <span class="gap-col-info-cue">${isMetricOpen ? 'סגירת הגדרת המדד ▴' : 'מה המדד בודק? (0%–100%) ▾'}</span>
+        </button>
+        <div class="gap-metric-rubric-box ${isMetricOpen ? '' : 'hidden'}">
+          <div class="gap-rubric-what">${escapeHtml(metricDef.what)}</div>
+          <div class="gap-rubric-scale-item"><strong>0%:</strong> ${escapeHtml(metricDef.zero)}</div>
+          <div class="gap-rubric-scale-item"><strong>100%:</strong> ${escapeHtml(metricDef.hundred)}</div>
         </div>
         <p class="gap-col-text">${escapeHtml(f.detail)}</p>
       </div>
-    `
-    )
+    `;
+    })
     .join('');
 
   const rawFacts = story.agreedFacts || [];
@@ -1700,13 +1725,13 @@ function renderStories() {
           </button>
         </div>
 
-        <!-- Expandable 3-Column Breakdown of Reality Gap -->
+        <!-- Expandable 4-Criterion Objective Breakdown of Reality Gap -->
         <div id="gap-panel-${escapeHtml(story.id)}" class="gap-print-drawer ${isGapOpen ? '' : 'hidden'}">
           <div class="gap-drawer-title">
-            <span>ניתוח פערי הסיקור (${Number(story.gapScore)}%)</span>
-            <span class="small-meta">השוואת הכותרות, הפתיחים והציטוטים בין העיתונים והערוצים</span>
+            <span>מדד פער המציאות: ${Number(story.gapScore)}% (${rawGapFactors.length === 4 ? 'ממוצע 4 מדדים קבועים' : 'פירוט המדדים'})</span>
+            <span class="small-meta">לחצו על כל מדד להסבר מה הוא בודק ומה משמעות 0% מול 100%</span>
           </div>
-          <div class="gap-drawer-columns">${factorsHtml}</div>
+          <div class="gap-drawer-columns ${gapColsClass}">${factorsHtml}</div>
         </div>
 
         <div class="persona-exposure-dual">
@@ -2526,6 +2551,17 @@ document.addEventListener('click', async (e) => {
 
   if (target.id === 'delete-draft-btn') {
     await deleteActiveDraft();
+    return;
+  }
+
+  const gapMetricToggle = target.getAttribute('data-gap-metric-toggle');
+  if (gapMetricToggle) {
+    if (expandedGapMetrics.has(gapMetricToggle)) {
+      expandedGapMetrics.delete(gapMetricToggle);
+    } else {
+      expandedGapMetrics.add(gapMetricToggle);
+    }
+    renderStories();
     return;
   }
 

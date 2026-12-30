@@ -17,6 +17,10 @@
 const fs = require('fs');
 const { scanAndClusterIsraeliFeeds } = require('../rss-scanner');
 const { synthesizeMasteredStoryMp3Buffer } = require('../tts-narrator');
+const {
+  normalizeCanonicalGapScoring,
+  buildRubricPromptInstructions
+} = require('../reality-gap-rubric');
 
 const DEFAULT_APP_URL = 'https://marah-kfula-40954878823.europe-west2.run.app';
 const OIDC_AUDIENCE = 'marah-kfula-daily-cron';
@@ -144,31 +148,15 @@ function buildFallbackStoriesFromClusters(clusters, editionDay, resolvedMode = '
       c.arabArticles && c.arabArticles.length ? c.arabArticles : [],
       'החברה הערבית'
     );
-    const gapScore = c.estimatedGap || 76;
+    const canonicalGap = normalizeCanonicalGapScoring([], c.estimatedGap || 64);
 
     return {
       editionDate: displayDate,
       category: resolvedMode === 'shabbat' ? 'מוסף השבת' : 'חדשות היום',
       title: c.topicTitle,
-      gapScore,
-      gapLabel: gapScore >= 85 ? 'פער גבוה מאוד' : 'פער גבוה',
-      gapFactors: [
-        {
-          title: 'אילו עובדות פותחות את הדיווח?',
-          score: Math.min(98, gapScore + 3),
-          detail: 'הבדל בבולטות הכותרות והדוברים שמוצבים בראש הידיעה בין מערכות הימין למרכז-שמאל.'
-        },
-        {
-          title: 'מסגור האחריות והשפה',
-          score: gapScore,
-          detail: 'השוואת המונחים והייחוס הסיבתי לאירוע בכותרות המובאות למטה.'
-        },
-        {
-          title: 'חשיפה לשטח מת',
-          score: Math.max(45, gapScore - 5),
-          detail: 'טענות והקשרים המקבלים משקל מרכזי במחנה אחד ומוצנעים במחנה האחר.'
-        }
-      ],
+      gapScore: canonicalGap.gapScore,
+      gapLabel: canonicalGap.gapLabel,
+      gapFactors: canonicalGap.gapFactors,
       agreedFacts: [
         `האירוע סוקר במקביל ב-${rightQuotes.length} מערכות מימין וב-${leftQuotes.length} מערכות ממרכז-שמאל.`,
         ...rightQuotes.slice(0, 1).map((q) => `בדיווחי ${q.outlet} הודגש: ״${q.headline}״.`),
@@ -292,32 +280,20 @@ function sanitizeStoriesDeterministically(stories) {
   };
 
   const cleanedStories = (stories || []).map((s) => {
-    const gapScore = Math.min(100, Math.max(0, Number(s.gapScore) || 76));
-    const rawFactors = Array.isArray(s.gapFactors) ? s.gapFactors.slice(0, 3) : [];
-    const factorSum = rawFactors.reduce((acc, f) => acc + (Number(f?.score) || 0), 0);
-    const isSplitSum =
-      rawFactors.length === 3 &&
-      rawFactors.every((f) => (Number(f?.score) || 0) <= 45) &&
-      Math.abs(factorSum - gapScore) <= 6;
-
-    const gapFactors = rawFactors.map((f) => {
-      let sc = Number(f?.score) || gapScore;
-      if (isSplitSum) sc = Math.round(sc * 2.7);
-      return {
-        title: checkField(f?.title),
-        score: Math.min(99, Math.max(35, sc)),
-        detail: checkField(f?.detail)
-      };
-    });
+    const canonicalGap = normalizeCanonicalGapScoring(
+      s.gapFactors,
+      Number(s.gapScore) || 64,
+      checkField
+    );
 
     return {
       ...s,
       editionDate: checkField(s.editionDate),
       category: checkField(s.category),
       title: checkField(s.title),
-      gapScore,
-      gapLabel: checkField(s.gapLabel),
-      gapFactors,
+      gapScore: canonicalGap.gapScore,
+      gapLabel: canonicalGap.gapLabel,
+      gapFactors: canonicalGap.gapFactors,
       agreedFacts: (Array.isArray(s.agreedFacts) ? s.agreedFacts : []).map(checkField).filter(Boolean),
       disputedFacts: checkField(s.disputedFacts),
       rightFeed: sanitizeFeedDeterministically(s.rightFeed),
@@ -460,11 +436,14 @@ function buildSharedStorySchemaRules(displayDate, isShabbat = false) {
     : `   - commonGround: פסקה מאזנת המחברת את שתי התמונות מתוך שאיפה לברור את האמת ביחד ("המשך לשיחת אמת" — אל תזכיר כאן את השבת)\n   - shabbatQuestion: שאלה אחת חדה, מעשית והוגנת להמשך שיחת אמת בין אנשים משני הצדדים, שעוזרת לכולם לחשוב מה הדבר הנכון לעשות במקום להאשים (אל תזכיר כאן את שולחן השבת — זהו גיליון יומון רגיל).`;
 
   return `כללים מחייבים:
+0. **בחירת הנושאים — מטען פוליטי, חברתי וערכי בלבד (חובה מוחלטת!)**:
+   בחר **אך ורק פרשות בעלות מטען פוליטי, חברתי, משטרי-משפטי, כלכלי או אסטרטגי-ביטחוני אמיתי** — סוגיות שמעוררות מחלוקת ציבורית עקרונית בישראל ועוזרות לקורא להבין **לאן המדינה צריכה ללכת**.
+   **לעולם אל תבחר** תחזיות מזג אוויר, תאונות דרכים או טיולים, אזהרות צרכנות/בריאות שגרתיות, ספורט, רכילות או אירועים חד-צדדיים שאין סביבם ויכוח פוליטי או ערכי בין המחנות. אם יש שני אשכולות על היבטים של אותה זירה רחבה, העדף לבחור 3 נושאים נבדלים ומגוונים (למשל משפט ומשטר, חברה/גיוס/מחאה, כלכלה או ביטחון ומדיניות חוץ).
 1. כתוב בעברית עיתונאית תקנית, מדויקת ורהוטה ללא שגיאות כתיב, ללא אותיות באנגלית בתוך מילים בעברית, ללא סלנג, ללא אימוג'ים וללא זלזול באף צד.
 2. בכל מערך quotes חובה להשתמש אך ורק בכתובות URL, שמות ערוצים וכותרות אמיתיים מתוך הנתונים שסופקו לך — אל תמציא קישורים לעולם.
 3. עבור כל כתבה הפק אובייקט כתבה מלא הכולל:
-   - editionDate ("${displayDate}"), category, title (כותרת ראשית ניטרלית ועניינית), gapScore (מספר 50-96), gapLabel ("פער גבוה מאוד" או "פער גבוה")
-   - gapFactors: בדיוק 3 גורמים המסבירים את אחוז הפער (title, score, detail) — שים לב: כל score הוא אחוז עצמאי בסולם 45 עד 98 (לא שלושה מספרים קטנים שמסתכמים ל-gapScore).
+   - editionDate ("${displayDate}"), category, title (כותרת ראשית ניטרלית ועניינית), gapScore (ממוצע 4 המדדים הקבועים בסולם 0–100), gapLabel ("פער גבוה מאוד" / "פער גבוה" / "פער בינוני" / "פער מתון")
+${buildRubricPromptInstructions()}
    - agreedFacts: מערך של 4 עובדות יבשות ומוסכמות ללא פרשנות
    - disputedFacts: מה באמת שנוי במחלוקת עובדתית
    - rightFeed (הפיד של אבי - ימין, לשון זכר): { outletsSummary, summary, blindspot, pain, quotes }
@@ -504,12 +483,12 @@ async function synthesizeDailyOrSundayWithGemini(
 
   const scopeIntro =
     resolvedMode === 'sunday'
-      ? `זוהי מהדורת יום ראשון (${editionDay}), המכסה את 3 האירועים המהותיים והמקטבים ביותר שקרו מאז יום חמישי בערב (כולל יום שישי, השבת, מוצאי שבת והיום), תוך שילוב ההתפתחויות העדכניות ביותר.`
-      : `לפניך 3 אשכולות החדשות המהותיים ביותר של היום (${editionDay}) מכלי התקשורת בישראל.`;
+      ? `זוהי מהדורת יום ראשון (${editionDay}), המכסה את 3 הסוגיות הפוליטיות, החברתיות והציבוריות המהותיות ביותר שקרו מאז יום חמישי בערב (כולל יום שישי, השבת, מוצאי שבת והיום).`
+      : `לפניך ${topClusters.length} אשכולות חדשות מועמדים מתאריך ${editionDay} מכלי התקשורת בישראל.`;
 
   const prompt = `אתה העורך הראשי של "מראה כפולה" — יומון ישראלי עצמאי ומאוזן בסגנון עיתון דפוס קלאסי המגשר בין המחנות בישראל.
 ${scopeIntro}
-בחר או סנתז את 3 הכתבות המהותיות ביותר מתוך האשכולות שלהלן.
+בחר מתוך האשכולות המועמדים **בדיוק 3 כתבות נבדלות בעלות המטען הפוליטי, החברתי, המשפטי, הכלכלי או האסטרטגי העמוק ביותר** — כאלה שבאמת מלמדות על המחלוקות שמעצבות את עתיד המדינה (וסנן החוצה כל ידיעה שגרתית או חסרת מחלוקת עקרונית).
 
 ${buildSharedStorySchemaRules(displayDate, false)}
 
@@ -680,7 +659,7 @@ async function proofreadStoriesWithGemini(rawStories, candidateModels, apiKey) {
 1. אותיות זרות ושגיאות הקלדה: אתר ותקן מיד כל אות באנגלית או תו זר שהשתרבבו בטעות לתוך מילה בעברית (לדוגמה: "לwא" -> "ללא" או "לא" לפי ההקשר), קודי HTML כמו "&nbsp;", או רווחים/מרכאות שבורים. (שמות לגיטימיים באנגלית כמו Ynet, JDN, France 24 או מזהי __URL_N__ יש להשאיר כפי שהם).
 2. שגיאות כתיב ומילים משובשות: תקן מילים לא קיימות או הטיות שגויות, ומילים חסרות פשר שנבחרו בטעות בהקשר המשפט.
 3. דקדוק, מין ומספר: תקן שגיאות התאמת מין ומספר בעברית וכפילויות מסורבלות. ודא התאמת מין הדמויות (אבי וראמי בלשון זכר; נועה, חני וקלרה בלשון נקבה).
-4. שמירה מוחלטת על המבנה והעובדות: אל תשנה את מבנה ה-JSON, אל תמחק שדות או ציטוטים, אל תשנה אף מזהה __URL_N__, ואל תטה את האיזון העיתונאי. ודא שכל score בתוך gapFactors הוא מספר בין 45 ל-98.
+4. שמירה מוחלטת על המבנה והעובדות: אל תשנה את מבנה ה-JSON, אל תמחק שדות או ציטוטים, אל תשנה אף מזהה __URL_N__, ואל תטה את האיזון העיתונאי. שמור על 4 המדדים הקבועים ב-gapFactors (causality, actors, consequences, facts) עם הציונים שלהם בסולם 0 עד 100 ללא שינוי מפתחותיהם או שמותיהם.
 5. סגנון הפידים — תמונת מציאות ישירה וקצרה: בשדות summary, blindspot ו-pain של כל הפידים (rightFeed, leftFeed, harediFeed, arabFeed, worldFeed) — הטקסט חייב לתאר **ישירות ובקיצור את המציאות עצמה** כפי שהיא נראית בעיני הדמות אחרי החדשות. אם מופיע גוף ראשון ("אני", "אני רואה", "בעיניי", "כואב לי", "אנחנו", "שלנו") **או** ניסוחי מטא על התקשורת ("הסיקור...", "בפיד מדווח...", "הדיווחים מציגים...", "נותן משקל משני ל...", "כמעט אינו מתעכב על...", "החשש העולה מהפיד הוא...", "הכאב שמשתקף...") — מחק את הפתיח המסורבל ונסח משפט ישיר, קצר וחד על המציאות עצמה (למשל: "יש מאמץ של...", "יש חוסר אכיפה ב...", "בני נוער במצוקה נסחפים לאלימות...", "מחאה לגיטימית נצבעת כולה כקיצונית...").
 
 הגיליון להגהה:
@@ -1066,15 +1045,20 @@ async function main() {
 
   const editionType = resolvedMode === 'shabbat' ? 'shabbat' : 'daily';
   const editionHebrewDay = formatHebrewJewishDateline(editionDay, editionType);
+  const todayIsraelIso = getIsraelDayISO();
+  const daysAgo = Math.max(0, daysBetweenIso(editionDay, todayIsraelIso));
+  const dailyWindow = daysAgo >= 2 ? '7d' : daysAgo === 1 ? '2d' : '1d';
+  const maxDayIso = editionDay < todayIsraelIso ? editionDay : null;
+
   const scanOptions =
     resolvedMode === 'shabbat'
-      ? { lookbackWindow: '7d', maxItemsPerFeed: 50, maxClusters: 18 }
+      ? { lookbackWindow: '7d', maxItemsPerFeed: 50, maxClusters: 18, maxDayIso }
       : resolvedMode === 'sunday'
-      ? { lookbackWindow: '3d', maxItemsPerFeed: 45, maxClusters: 10 }
-      : { lookbackWindow: '1d', maxItemsPerFeed: 30, maxClusters: 8 };
+      ? { lookbackWindow: daysAgo >= 3 ? '7d' : '3d', maxItemsPerFeed: 45, maxClusters: 14, maxDayIso }
+      : { lookbackWindow: dailyWindow, maxItemsPerFeed: 42, maxClusters: 14, maxDayIso };
 
   console.log(
-    `[Marah Kfula] Mode=${resolvedMode} (editionType=${editionType}) for ${editionDay} — scanning feeds (${scanOptions.lookbackWindow})...`
+    `[Marah Kfula] Mode=${resolvedMode} (editionType=${editionType}) for ${editionDay} — scanning feeds (${scanOptions.lookbackWindow}${maxDayIso ? `, maxDayIso=${maxDayIso}` : ''})...`
   );
   const scan = await scanAndClusterIsraeliFeeds(scanOptions);
   console.log(
@@ -1150,8 +1134,10 @@ async function main() {
 
         stories = [...batch1Stories, ...batch2Stories].slice(0, 6);
       } else {
-        const topClusters = scan.clusters.slice(0, resolvedMode === 'sunday' ? 5 : 3);
-        console.log(`[Marah Kfula] Pass 1: Synthesizing 3 Dual Mirror stories (${resolvedMode})...`);
+        const topClusters = scan.clusters.slice(0, 12);
+        console.log(
+          `[Marah Kfula] Pass 1: Synthesizing 3 civic Dual Mirror stories (${resolvedMode}) from ${topClusters.length} candidate clusters...`
+        );
         const synthResult = await synthesizeDailyOrSundayWithGemini(
           topClusters,
           scan.arabArticles || [],

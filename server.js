@@ -12,6 +12,7 @@ const {
   synthesizeMasteredStoryMp3Buffer,
   streamOrServeStoryAudio
 } = require('./tts-narrator');
+const { normalizeCanonicalGapScoring } = require('./reality-gap-rubric');
 
 const firebaseConfig = JSON.parse(
   fs.readFileSync(path.join(__dirname, 'firebase-applet-config.json'), 'utf8')
@@ -755,9 +756,10 @@ app.post('/api/stories/publish', requireAuth, async (req, res) => {
       .map((line) => line.replace(/^[•\-*\d.)\s]+/, '').trim())
       .filter(Boolean);
 
-    const gapScore = Math.min(100, Math.max(0, Number(draft.gapScore) || 75));
-    const gapLabel =
-      gapScore >= 85 ? 'פער גבוה מאוד' : gapScore >= 65 ? 'פער גבוה' : 'פער בינוני';
+    const canonicalDraftGap = normalizeCanonicalGapScoring(
+      draft.gapFactors,
+      Number(draft.gapScore) || 68
+    );
 
     const now = Date.now();
     const editionDay = getIsraelDayISO(new Date(now));
@@ -770,25 +772,9 @@ app.post('/api/stories/publish', requireAuth, async (req, res) => {
       editionDate: String(draft.editionDate || formatHebrewGregorianDate(editionDay)).slice(0, 80),
       category: String(draft.category || 'אקטואליה').slice(0, 80),
       title: String(draft.title || '').slice(0, 240),
-      gapScore,
-      gapLabel,
-      gapFactors: [
-        {
-          title: 'פער בבחירת העובדות בכותרת',
-          score: Math.min(99, gapScore + 3),
-          detail: 'השוואת הכותרות שהוצבו בראש הדיווח בין ערוצי הימין לערוצי המרכז-שמאל באשכול זה.'
-        },
-        {
-          title: 'פער במסגור האחריות והשפה',
-          score: gapScore,
-          detail: 'הבדלי המינוח והייחוס הסיבתי לאירוע בין המערכות העיתונאיות השונות.'
-        },
-        {
-          title: 'חשיפה לשטח מת',
-          score: Math.max(40, gapScore - 5),
-          detail: 'מידת השמטת ההקשר או הטענות המרכזיות של הצד הנגדי מתוך הפתיח החדשותי.'
-        }
-      ],
+      gapScore: canonicalDraftGap.gapScore,
+      gapLabel: canonicalDraftGap.gapLabel,
+      gapFactors: canonicalDraftGap.gapFactors,
       agreedFacts: agreedFacts.length ? agreedFacts : ['פרטי האירוע מתעדכנים ממקורות רשמיים.'],
       disputedFacts: String(draft.disputedFacts || 'בבדיקת המערכת מול הודעות הרשויות והציטוטים.').slice(
         0,
@@ -883,34 +869,16 @@ app.post('/api/cron/publish-edition', async (req, res) => {
 
     const publishedIds = [];
     rawStories.slice(0, maxStories).forEach((item, idx) => {
-      const gapScore = Math.min(100, Math.max(0, Number(item.gapScore) || 76));
-      const gapLabel =
-        cleanHebrewEditorialText(item.gapLabel).slice(0, 60) ||
-        (gapScore >= 85 ? 'פער גבוה מאוד' : gapScore >= 65 ? 'פער גבוה' : 'פער בינוני');
-
       const agreedFacts = (Array.isArray(item.agreedFacts) ? item.agreedFacts : [])
         .map((f) => cleanHebrewEditorialText(f).slice(0, 650))
         .filter(Boolean)
         .slice(0, 5);
 
-      const rawFactors = (Array.isArray(item.gapFactors) ? item.gapFactors : []).slice(0, 3);
-      const factorSum = rawFactors.reduce((acc, f) => acc + (Number(f?.score) || 0), 0);
-      const isSplitSum =
-        rawFactors.length === 3 &&
-        rawFactors.every((f) => (Number(f?.score) || 0) <= 45) &&
-        Math.abs(factorSum - gapScore) <= 6;
-
-      const gapFactors = rawFactors
-        .map((f) => {
-          let sc = Number(f?.score) || gapScore;
-          if (isSplitSum) sc = Math.round(sc * 2.7);
-          return {
-            title: cleanHebrewEditorialText(f?.title).slice(0, 90),
-            score: Math.min(99, Math.max(35, sc)),
-            detail: cleanHebrewEditorialText(f?.detail).slice(0, 420)
-          };
-        })
-        .filter((f) => f.title && f.detail);
+      const canonicalGap = normalizeCanonicalGapScoring(
+        item.gapFactors,
+        Number(item.gapScore) || 64,
+        cleanHebrewEditorialText
+      );
 
       const rightFeed = sanitizeFeedBlock(item.rightFeed, 'ערוצי ימין');
       const leftFeed = sanitizeFeedBlock(item.leftFeed, 'ערוצי מרכז-שמאל');
@@ -935,27 +903,9 @@ app.post('/api/cron/publish-edition', async (req, res) => {
         ).slice(0, 80),
         category: cleanHebrewEditorialText(item.category || 'אקטואליה').slice(0, 80),
         title: cleanTitle,
-        gapScore,
-        gapLabel,
-        gapFactors: gapFactors.length
-          ? gapFactors
-          : [
-              {
-                title: 'אילו עובדות פותחות את הדיווח?',
-                score: Math.min(99, gapScore + 3),
-                detail: 'השוואת הכותרות והפתיחים בין ערוצי הימין לערוצי המרכז-שמאל.'
-              },
-              {
-                title: 'מסגור האחריות והשפה',
-                score: gapScore,
-                detail: 'הבדלי המינוח וייחוס האחריות לאירוע בין המערכות העיתונאיות.'
-              },
-              {
-                title: 'חשיפה לשטח מת',
-                score: Math.max(40, gapScore - 5),
-                detail: 'מידת הצנעת הטענות או ההקשר המרכזי של הצד השני.'
-              }
-            ],
+        gapScore: canonicalGap.gapScore,
+        gapLabel: canonicalGap.gapLabel,
+        gapFactors: canonicalGap.gapFactors,
         agreedFacts,
         disputedFacts: cleanHebrewEditorialText(item.disputedFacts).slice(0, 1200),
         rightFeed,

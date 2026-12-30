@@ -3,6 +3,9 @@ const { XMLParser } = require('fast-xml-parser');
 function buildFeeds(lookbackWindow = '1d') {
   const safeWindow = /^(1d|2d|3d|7d)$/.test(lookbackWindow) ? lookbackWindow : '1d';
   const arabWindow = safeWindow === '1d' ? '2d' : safeWindow;
+  const civicQueryTerms =
+    '(ממשלה OR כנסת OR בג"ץ OR יועמ"שית OR תקציב OR חוק OR ביטחון OR צה"ל OR שב"כ OR הפגנות OR חרדים OR החברה הערבית)';
+
   return [
     {
       name: 'סרוגים',
@@ -25,6 +28,17 @@ function buildFeeds(lookbackWindow = '1d') {
         'https://news.google.com/rss/search?q=' +
         encodeURIComponent(
           `site:c14.co.il OR site:makorrishon.co.il OR site:inn.co.il when:${safeWindow}`
+        ) +
+        '&hl=he&gl=IL&ceid=IL:he'
+    },
+    {
+      name: 'Google News · פוליטי ומדיני (ימין)',
+      camp: 'right',
+      stanceTag: 'ישראל היום / מעריב / ערוץ 14 / מקור ראשון',
+      url:
+        'https://news.google.com/rss/search?q=' +
+        encodeURIComponent(
+          `(site:israelhayom.co.il OR site:maariv.co.il OR site:c14.co.il OR site:makorrishon.co.il OR site:srugim.co.il) ${civicQueryTerms} when:${safeWindow}`
         ) +
         '&hl=he&gl=IL&ceid=IL:he'
     },
@@ -60,6 +74,17 @@ function buildFeeds(lookbackWindow = '1d') {
         'https://news.google.com/rss/search?q=' +
         encodeURIComponent(
           `site:kan.org.il OR site:davar1.co.il OR site:zman.co.il when:${safeWindow}`
+        ) +
+        '&hl=he&gl=IL&ceid=IL:he'
+    },
+    {
+      name: 'Google News · פוליטי וחברתי (מרכז-שמאל)',
+      camp: 'left',
+      stanceTag: 'Ynet / הארץ / כאן 11 / וואלה / כלכליסט',
+      url:
+        'https://news.google.com/rss/search?q=' +
+        encodeURIComponent(
+          `(site:ynet.co.il OR site:haaretz.co.il OR site:kan.org.il OR site:walla.co.il OR site:calcalist.co.il) ${civicQueryTerms} when:${safeWindow}`
         ) +
         '&hl=he&gl=IL&ceid=IL:he'
     },
@@ -119,12 +144,119 @@ function buildFeeds(lookbackWindow = '1d') {
 const HEBREW_STOPWORDS = new Set([
   'של', 'על', 'את', 'עם', 'או', 'גם', 'לא', 'כי', 'אם', 'אל', 'זה', 'זו', 'זאת',
   'מה', 'מי', 'כל', 'רק', 'עד', 'אחרי', 'לפני', 'נגד', 'בעד', 'בין', 'אבל', 'יותר',
-  'היום', 'אמש', 'אתמול', 'מחר', 'לאחר', 'בשל', 'בעקבות', 'לפי', 'כך', 'הוא', 'היא',
+  'היום', 'אמש', 'אתמול', 'מחר', 'לאחר', 'בשל', 'בעקבות', 'בגלל', 'לפי', 'כך', 'הוא', 'היא',
   'הם', 'הן', 'אני', 'אנחנו', 'אתם', 'יש', 'אין', 'היה', 'הייתה', 'יהיה', 'להיות',
   'אמר', 'אמרה', 'אומרים', 'מסר', 'מסרה', 'טוען', 'טוענת', 'קורא', 'קוראת', 'דיווח',
-  'תיעוד', 'צפו', 'פרסום', 'ראשון', 'חדשות', 'ישראל', 'בישראל', 'המדינה', 'ערוץ',
-  'כאן', 'מקור', 'וואלה', 'הארץ', 'מעריב', 'סרוגים', 'דבר', 'זמן', 'c14', 'ynet'
+  'תיעוד', 'צפו', 'פרסום', 'ראשון', 'בלעדי', 'חשיפה', 'פרשנות', 'חדשות', 'ישראל', 'בישראל',
+  'המדינה', 'ערוץ', 'כאן', 'מקור', 'וואלה', 'הארץ', 'מעריב', 'סרוגים', 'דבר', 'זמן', 'c14', 'ynet',
+  // Generic numbers/units/demographics/adjectives that otherwise cause false topic merges
+  'אלף', 'אלפי', 'שקל', 'שקלים', 'מיליון', 'מיליארד', 'בני', 'נוער', 'צעיר', 'צעירה', 'צעירים',
+  'צעירות', 'שעות', 'ימים', 'שנים', 'חודש', 'חודשים', 'חודשיים', 'שבוע', 'בוקר', 'ערב', 'לילה',
+  'גדול', 'גדולה', 'ענק', 'חדש', 'חדשה', 'קשה', 'קשות', 'חריג', 'חריגה', 'בכיר', 'בכירה',
+  'ישראלי', 'ישראלית', 'ישראלים', 'הישראלי', 'הישראלית', 'מול', 'תוך', 'ללא', 'כבר', 'עוד',
+  'שוב', 'כך', 'למה', 'איך', 'כמה', 'אחד', 'אחת', 'שני', 'שתי', 'שלושה', 'שלוש'
 ]);
+
+// Topics with real political, social, constitutional, economic, or strategic-direction weight
+const CIVIC_POLITICAL_TERMS = [
+  'ממשלה', 'ממשלת', 'קבינט', 'כנסת', 'קואליציה', 'אופוזיציה', 'בחירות', 'חוק', 'חקיקה',
+  'בג"ץ', 'בג״ץ', 'בית המשפט', 'עליון', 'יועמ"ש', 'יועמ״ש', 'היועצת המשפטית', 'דמוקרטיה',
+  'משטרה', 'אכיפה', 'שב"כ', 'שב״כ', 'מוסד', 'מל"ל', 'מל״ל', 'צה"ל', 'צה״ל', 'רמטכ"ל', 'רמטכ״ל',
+  'גיוס', 'מילואים', 'חרדים', 'ישיבות', 'סנקציות', 'תקציב', 'אוצר', 'מע"מ', 'מע״מ', 'מיסים',
+  'יוקר המחיה', 'ריבית', 'דיור', 'חינוך', 'בריאות', 'רווחה', 'שביתה', 'הסתדרות',
+  'הפגנה', 'הפגנות', 'מחאה', 'חסימת', 'איילון', 'הסתה', 'גזענות', 'אפליה', 'החברה הערבית',
+  'עזה', 'חטופים', 'עסקה', 'לבנון', 'איראן', 'יהודה ושומרון', 'ריבונות', 'התיישבות', 'מדיני',
+  'סיוע ביטחוני', 'טראמפ', 'ארה"ב', 'ארה״ב', 'או"ם', 'או״ם', 'איזנקוט', 'נתניהו', 'לפיד',
+  'בנט', 'ליברמן', 'בן גביר', 'סמוטריץ', 'גולן', 'גנץ', 'הליכוד', 'דת ומדינה', 'שבת'
+];
+
+const POLARIZATION_CHARGE_TERMS = [
+  'אלימות', 'אכיפה', 'בררנית', 'סערה', 'זעם', 'מתקפה', 'בג"ץ', 'בג״ץ', 'יועמ"ש', 'יועמ״ש',
+  'הפגנה', 'הפגנות', 'מחאה', 'ממשלת', 'גיוס', 'דיקטטורה', 'הסתה', 'עימות', 'ערעור',
+  'מחדל', 'כישלון', 'אזהרה', 'גזענות', 'סנקציות', 'ביטול', 'פיטורי', 'מינוי'
+];
+
+// Non-civic routine bulletins (weather forecasts, tourist/road accidents, sports, gossip, medical/consumer flashes)
+const NON_CIVIC_NOISE_PATTERNS = [
+  /תחזית מזג/i,
+  /מזג האוויר/i,
+  /מזג אוויר/i,
+  /המערכת החורפית/i,
+  /המערכת הגשומה/i,
+  /עלייה בטמפ/i,
+  /ירידה בטמפ/i,
+  /טמפרטורות/i,
+  /סופות הרעמים/i,
+  /גשמים מקומיים/i,
+  /שלג בחרמון/i,
+  /המטריות חוזרות/i,
+  /התחזית:/i,
+  /\| התחזית/i,
+  /התהפכות טרקטורון/i,
+  /תאונת טרקטורון/i,
+  /זריקות הרזיה/i,
+  /חומר הרזיה/i,
+  /ליגת העל/i,
+  /יורוליג/i,
+  /כדורגל/i,
+  /כדורסל/i,
+  /האח הגדול/i,
+  /אירוויזיון/i,
+  /הגרלת הלוטו/i
+];
+
+function evaluateClusterCivicProfile(cluster) {
+  const headlines = [
+    ...cluster.rightArticles.map((a) => a.headline),
+    ...cluster.leftArticles.map((a) => a.headline)
+  ];
+  const combinedText = headlines.join(' ');
+
+  let civicHits = 0;
+  for (const term of CIVIC_POLITICAL_TERMS) {
+    if (combinedText.includes(term)) civicHits += 1;
+  }
+
+  let chargeHits = 0;
+  for (const term of POLARIZATION_CHARGE_TERMS) {
+    if (combinedText.includes(term)) chargeHits += 1;
+  }
+
+  let noiseHits = 0;
+  for (const pat of NON_CIVIC_NOISE_PATTERNS) {
+    for (const h of headlines) {
+      if (pat.test(h)) noiseHits += 1;
+    }
+  }
+
+  // Routine weather/accident/sports/consumer clusters without strong political/governance terms are non-civic
+  const isNonCivicNoise = noiseHits >= 1 && civicHits < 2;
+  const totalArticles =
+    cluster.rightArticles.length +
+    cluster.leftArticles.length +
+    cluster.harediArticles.length +
+    cluster.arabArticles.length;
+
+  const crossCampBalance = Math.min(cluster.rightArticles.length, cluster.leftArticles.length);
+  const civicScore =
+    civicHits * 12 +
+    chargeHits * 8 +
+    crossCampBalance * 10 +
+    Math.min(totalArticles, 6) * 4 -
+    noiseHits * 45;
+
+  const estimatedGap = Math.min(92, Math.max(38, 48 + chargeHits * 7 + Math.min(civicHits, 4) * 4));
+
+  return {
+    isNonCivicNoise,
+    civicHits,
+    chargeHits,
+    noiseHits,
+    civicScore,
+    estimatedGap,
+    totalArticles
+  };
+}
 
 function stripHtml(raw) {
   if (!raw || typeof raw !== 'string') return '';
@@ -175,11 +307,12 @@ function extractTokens(text) {
   const tokens = new Set();
   for (const word of cleaned) {
     if (HEBREW_STOPWORDS.has(word)) continue;
+    if (/^\d+$/.test(word)) continue;
     tokens.add(word);
     // Normalize common single-letter Hebrew prefixes (ה, ו, ב, ל, מ, כ, ש)
     if (word.length >= 4 && /^[הובלמכש]/.test(word)) {
       const stem = word.slice(1);
-      if (stem.length >= 3 && !HEBREW_STOPWORDS.has(stem)) {
+      if (stem.length >= 3 && !HEBREW_STOPWORDS.has(stem) && !/^\d+$/.test(stem)) {
         tokens.add(stem);
       }
     }
@@ -187,13 +320,25 @@ function extractTokens(text) {
   return Array.from(tokens);
 }
 
-async function fetchSingleFeed(feed, maxItemsPerFeed = 30) {
+function getArticleIsraelDayIso(rawPubDate) {
+  if (!rawPubDate) return null;
+  const d = new Date(String(rawPubDate));
+  if (Number.isNaN(d.getTime())) return null;
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jerusalem',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).format(d);
+}
+
+async function fetchSingleFeed(feed, maxItemsPerFeed = 35, maxDayIso = null) {
   const parser = new XMLParser({
     ignoreAttributes: false,
     attributeNamePrefix: '@_'
   });
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 7500);
+  const timer = setTimeout(() => controller.abort(), 8000);
   try {
     const res = await fetch(feed.url, {
       signal: controller.signal,
@@ -206,14 +351,17 @@ async function fetchSingleFeed(feed, maxItemsPerFeed = 30) {
     }
     const xml = await res.text();
     const parsed = parser.parse(xml);
-    let rawItems =
-      parsed?.rss?.channel?.item ||
-      parsed?.feed?.entry ||
-      [];
+    let rawItems = parsed?.rss?.channel?.item || parsed?.feed?.entry || [];
     if (!Array.isArray(rawItems)) rawItems = [rawItems];
 
     const items = [];
     for (const item of rawItems.slice(0, maxItemsPerFeed)) {
+      const pubRaw = item.pubDate || item.published || item.updated || null;
+      if (maxDayIso && pubRaw) {
+        const itemDay = getArticleIsraelDayIso(pubRaw);
+        if (itemDay && itemDay > maxDayIso) continue;
+      }
+
       const rawTitle = typeof item.title === 'object' ? item.title['#text'] : item.title;
       if (!rawTitle) continue;
       let link = '';
@@ -260,7 +408,6 @@ function tokenOverlap(tokensA, tokensB) {
   for (const t of tokensA) {
     if (setB.has(t)) shared.push(t);
   }
-  // Deduplicate stems vs full words
   const uniqueRoots = [];
   for (const w of shared) {
     if (!uniqueRoots.some((existing) => existing.includes(w) || w.includes(existing))) {
@@ -286,11 +433,14 @@ function pushUniqueArticle(list, article, maxLen = 4) {
 
 async function scanAndClusterIsraeliFeeds({
   lookbackWindow = '1d',
-  maxItemsPerFeed = 30,
-  maxClusters = 8
+  maxItemsPerFeed = 38,
+  maxClusters = 14,
+  maxDayIso = null
 } = {}) {
   const feeds = buildFeeds(lookbackWindow);
-  const results = await Promise.all(feeds.map((f) => fetchSingleFeed(f, maxItemsPerFeed)));
+  const results = await Promise.all(
+    feeds.map((f) => fetchSingleFeed(f, maxItemsPerFeed, maxDayIso))
+  );
   const feedHealth = results.map((r) => ({
     feed: r.feed,
     ok: r.ok,
@@ -330,17 +480,24 @@ async function scanAndClusterIsraeliFeeds({
     }
   }
 
-  // Build clusters via greedy token-overlap matching on Israeli Hebrew feeds
+  // Build clusters via token-overlap matching anchored on seed tokens to prevent topic drift
   const clusters = [];
   for (const article of hebrewItems) {
     let bestCluster = null;
     let bestOverlap = [];
+    let bestScore = 0;
 
     for (const c of clusters) {
-      const shared = tokenOverlap(article.tokens, Array.from(c.tokenPool));
-      if (shared.length >= 2 && shared.length > bestOverlap.length) {
-        bestCluster = c;
-        bestOverlap = shared;
+      const sharedSeed = tokenOverlap(article.tokens, Array.from(c.seedTokens));
+      const sharedPool = tokenOverlap(article.tokens, Array.from(c.tokenPool));
+      // Require at least 1 overlap with the cluster's original seed headline AND >=2 total overlaps
+      if (sharedSeed.length >= 1 && sharedPool.length >= 2) {
+        const matchScore = sharedSeed.length * 2 + sharedPool.length;
+        if (matchScore > bestScore) {
+          bestCluster = c;
+          bestOverlap = sharedPool;
+          bestScore = matchScore;
+        }
       }
     }
 
@@ -358,13 +515,14 @@ async function scanAndClusterIsraeliFeeds({
       if (article.subCamp === 'haredi') {
         pushUniqueArticle(bestCluster.harediArticles, article, 3);
       }
-      if (added) {
-        for (const t of article.tokens.slice(0, 8)) bestCluster.tokenPool.add(t);
+      if (added && bestCluster.tokenPool.size < 22) {
+        for (const t of article.tokens.slice(0, 6)) bestCluster.tokenPool.add(t);
         for (const s of bestOverlap) bestCluster.sharedKeywords.add(s);
       }
     } else {
       const newCluster = {
         topicTitle: article.headline,
+        seedTokens: new Set(article.tokens.slice(0, 10)),
         tokenPool: new Set(article.tokens.slice(0, 10)),
         sharedKeywords: new Set(),
         rightArticles: [],
@@ -382,42 +540,37 @@ async function scanAndClusterIsraeliFeeds({
     }
   }
 
-  // Keep cross-camp clusters that have at least 1 Right AND 1 Center-Left article
-  const crossCamp = clusters
+  // Keep cross-camp clusters, filter out routine non-civic noise (weather/accidents/sports), and rank by civic weight!
+  const evaluated = clusters
     .filter((c) => c.rightArticles.length >= 1 && c.leftArticles.length >= 1)
     .map((c) => {
-      const totalArticles =
-        c.rightArticles.length +
-        c.leftArticles.length +
-        c.harediArticles.length +
-        c.arabArticles.length;
-      const chargedTerms = [
-        'אלימות', 'אכיפה', 'בררנית', 'סערה', 'זעם', 'מתקפה', 'בג"ץ', 'בג״ץ',
-        'הפגנה', 'הפגנות', 'איילון', 'ממשלת', 'השתמטות', 'דיקטטורה', 'הסתה', 'עימות'
-      ];
-      const combinedText = [
-        ...c.rightArticles.map((a) => a.headline),
-        ...c.leftArticles.map((a) => a.headline)
-      ].join(' ');
-      let chargeHits = 0;
-      for (const term of chargedTerms) {
-        if (combinedText.includes(term)) chargeHits += 1;
-      }
-      const estimatedGap = Math.min(95, Math.max(54, 58 + chargeHits * 7 + totalArticles * 2));
-
+      const profile = evaluateClusterCivicProfile(c);
       return {
         topicTitle: c.topicTitle,
         keywords: Array.from(c.sharedKeywords).slice(0, 6),
-        estimatedGap,
-        totalArticles,
+        estimatedGap: profile.estimatedGap,
+        civicScore: profile.civicScore,
+        civicHits: profile.civicHits,
+        isNonCivicNoise: profile.isNonCivicNoise,
+        totalArticles: profile.totalArticles,
         rightArticles: c.rightArticles,
         leftArticles: c.leftArticles,
         harediArticles: c.harediArticles,
         arabArticles: c.arabArticles,
         scannedAt: Date.now()
       };
-    })
-    .sort((a, b) => b.totalArticles - a.totalArticles || b.estimatedGap - a.estimatedGap)
+    });
+
+  const civicOnly = evaluated.filter((c) => !c.isNonCivicNoise);
+  const pool = civicOnly.length >= 3 ? civicOnly : evaluated;
+
+  const crossCamp = pool
+    .sort(
+      (a, b) =>
+        b.civicScore - a.civicScore ||
+        b.totalArticles - a.totalArticles ||
+        b.estimatedGap - a.estimatedGap
+    )
     .slice(0, maxClusters);
 
   return {
